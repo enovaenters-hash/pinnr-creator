@@ -908,6 +908,16 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
             </div>
             {mine && <section className="gpick" id="pubGroups" aria-label="Groups" />}
             <section className="publist" id="pubLeft" aria-label="Places">
+              {search && (
+                <a href="/search/creator" className="mb-3 flex items-center gap-3 rounded-2xl bg-frost px-4 py-3 no-underline" style={{ color: '#13293a' }}>
+                  <span aria-hidden="true" className="text-xl">🔎</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-extrabold">Map a creator</span>
+                    <span className="block text-xs font-bold" style={{ color: '#1c7fb0' }}>Type any TikTok @tag and see their spots. One-time, nothing saved.</span>
+                  </span>
+                  <span aria-hidden="true" className="font-extrabold">›</span>
+                </a>
+              )}
               <div className="srch"><input id="pubSearch" type="search" placeholder="Search places…" autoComplete="off" /></div>
               <div className="pubchips-wrapper">
                 <button className="pchip clear-btn" id="clearBtn">✕ Clear Search</button>
