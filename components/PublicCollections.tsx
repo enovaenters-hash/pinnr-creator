@@ -71,9 +71,9 @@ export default function PublicCollections({ creator }: { creator: Creator }) {
         </div>
       )}
       <p className="text-xs font-bold text-gray-500 mt-2">{mapped.length} of {cur.spots.length} spot{cur.spots.length === 1 ? '' : 's'} on the map</p>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {cur.spots.map((s) => (
-          <li key={s.id} className="card p-3 flex gap-3">
+          <li key={s.id} className="card p-3 flex gap-3 min-w-0">
             {s.cover_url
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={s.cover_url} referrerPolicy="no-referrer" alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} className="w-16 h-24 object-cover rounded-md bg-gray-100 shrink-0" />

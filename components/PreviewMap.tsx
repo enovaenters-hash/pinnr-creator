@@ -120,9 +120,9 @@ export default function PreviewMap({ handle }: { handle: string }) {
 
           {/* Spots, each with watch + directions */}
           {spots.length > 0 && (
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {spots.map((s) => (
-                <li key={s.id} className="card p-2 flex items-center gap-3">
+                <li key={s.id} className="card p-2 flex items-center gap-3 min-w-0">
                   <button onClick={() => show(s.id)} className="relative w-14 h-16 shrink-0 rounded-lg overflow-hidden bg-frost" aria-label={`Show ${s.place_name || 'spot'} on the map`}>
                     {s.cover_url && <img src={s.cover_url} referrerPolicy="no-referrer" alt="" className="absolute inset-0 w-full h-full object-cover"
                       onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />}
