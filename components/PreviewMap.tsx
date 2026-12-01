@@ -50,7 +50,7 @@ export default function PreviewMap({ handle }: { handle: string }) {
   }, [handle]);
 
   const pins = useMemo<MapPin[]>(() => spots.map((s) => ({
-    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || 'Spot', subtitle: s.address,
+    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || 'Spot', subtitle: s.address, address: s.address,
     cover: s.cover_url, href: s.video_url, color: categoryColor(s.category),
   })), [spots]);
 

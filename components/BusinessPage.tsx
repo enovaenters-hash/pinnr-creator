@@ -100,7 +100,7 @@ export default function BusinessPage({ slug }: { slug: string }) {
     id: l.key, lat: l.lat, lng: l.lng, title: name,
     subtitle: `${l.count} video${l.count === 1 ? '' : 's'}`,
     color: categoryColor(category),
-    href: directionsTo(l.address || `${l.lat},${l.lng}`),
+    address: l.address,
   })), [locations, name, category]);
 
   async function share() {

@@ -87,7 +87,7 @@ export default function CreatorLookup() {
 
   const mapped = useMemo(() => spots.filter((s) => s.lat !== null && s.lng !== null), [spots]);
   const pins = useMemo<MapPin[]>(() => mapped.map((s) => ({
-    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || 'Spot', subtitle: s.address,
+    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || 'Spot', subtitle: s.address, address: s.address,
     cover: s.cover_url, href: s.video_url, color: categoryColor(s.category),
   })), [mapped]);
 

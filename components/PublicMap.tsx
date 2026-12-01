@@ -57,7 +57,7 @@ export default function PublicMap({
     id: v.id, lat: v.lat!, lng: v.lng!,
     title: v.place_name || 'Spot',
     subtitle: [showHandle && v.creators ? `@${v.creators.tiktok_username}` : null, v.address].filter(Boolean).join(' · '),
-    cover: v.cover_url, href: v.video_url, color: categoryColor(v.category),
+    address: v.address, cover: v.cover_url, href: v.video_url, color: categoryColor(v.category),
   })), [shown, showHandle]);
 
   function pickCreator(h: string | null) {

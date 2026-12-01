@@ -46,7 +46,7 @@ export default function PublicCollections({ creator }: { creator: Creator }) {
   const cur = cols.find((c) => c.key === sel) ?? cols[0];
   const idx = cur ? cols.indexOf(cur) : 0;
   const pins: MapPin[] = useMemo(() => (cur?.spots ?? []).filter((s) => s.lat !== null && s.lng !== null).map((s) => ({
-    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || s.address || 'Spot', subtitle: s.address,
+    id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || s.address || 'Spot', subtitle: s.address, address: s.address,
     cover: s.cover_url, href: s.video_url, color: PALETTE[idx % PALETTE.length],
   })), [cur, idx]);
 

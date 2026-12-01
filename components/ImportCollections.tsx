@@ -65,7 +65,7 @@ export default function ImportCollections({ canPublish }: { canPublish: boolean 
   const pins: MapPin[] = useMemo(() => cols.flatMap((c, i) => (sel === 'all' || sel === c.key) ? c.spots
     .filter((s) => s.lat !== null && s.lng !== null)
     .map((s) => ({
-      id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || s.address || 'Spot', subtitle: s.address,
+      id: s.id, lat: s.lat!, lng: s.lng!, title: s.place_name || s.address || 'Spot', subtitle: s.address, address: s.address,
       cover: s.cover_url, href: s.video_url, color: PALETTE[i % PALETTE.length] || categoryColor(s.category),
     })) : []), [cols, sel]);
 

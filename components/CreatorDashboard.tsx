@@ -219,7 +219,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   const pins: MapPin[] = useMemo(() => mapped.filter((v) => !v.hidden).map((v) => ({
     id: v.id, lat: v.lat!, lng: v.lng!,
     title: v.place_name || 'Untitled spot',
-    subtitle: v.address, cover: v.cover_url, href: v.video_url,
+    subtitle: v.address, address: v.address, cover: v.cover_url, href: v.video_url,
     color: categoryColor(v.category),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   })), [videos]);

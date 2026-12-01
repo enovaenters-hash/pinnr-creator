@@ -11,6 +11,8 @@ export interface MapPin {
   lng: number;
   title: string;
   subtitle?: string | null;
+  /** Street address, used to aim the Directions button (falls back to the pin's coordinates). */
+  address?: string | null;
   cover?: string | null;
   href?: string | null;
   color: string;
@@ -21,6 +23,13 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 const safeUrl = (u?: string | null) => (u && /^https:\/\//i.test(u) ? esc(u) : null);
+
+/** Google Maps directions to a pin. A short, street-like address gives a nicer label; otherwise use the exact coordinates. */
+const directionsUrl = (p: { address?: string | null; lat: number; lng: number }) => {
+  const a = (p.address ?? '').trim();
+  const dest = a.length > 0 && a.length <= 120 && /\d/.test(a) ? a : `${p.lat},${p.lng}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+};
 
 /** focusId: zoom to that pin and open its popup (e.g. from a home-screen card). */
 export default function Map({ pins, focusId, view, preview }: {
@@ -70,7 +79,10 @@ export default function Map({ pins, focusId, view, preview }: {
           ${cover ? `<img src="${cover}" referrerpolicy="no-referrer" style="width:100%;height:110px;object-fit:cover;border-radius:12px;margin-bottom:6px" />` : ''}
           <div style="font-family:var(--font-fredoka),sans-serif;font-weight:600;font-size:15px;color:#13293a">${esc(p.title)}</div>
           ${p.subtitle ? `<div style="font-size:11px;color:#5f7a89;margin-top:2px">${esc(p.subtitle)}</div>` : ''}
-          ${href ? `<a href="${href}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:800;color:#1c7fb0">Watch on TikTok →</a>` : ''}
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+            <a href="${esc(directionsUrl(p))}" target="_blank" rel="noopener" style="display:inline-block;padding:5px 14px;border-radius:999px;background:#ffd23f;color:#13293a;font-size:12px;font-weight:800;text-decoration:none">Directions</a>
+            ${href ? `<a href="${href}" target="_blank" rel="noopener" style="font-size:12px;font-weight:800;color:#1c7fb0">Watch on TikTok →</a>` : ''}
+          </div>
         </div>`;
       return { id: p.id, marker: L.marker([p.lat, p.lng], { icon }).bindPopup(html).addTo(layer.current!) };
     });
