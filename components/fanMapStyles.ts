@@ -224,6 +224,11 @@ export const FAN_CSS = `
   #pub.page .pubchips-wrapper{background:none;border:0;padding:0 0 4px}
   #pub.page .clear-btn{margin:6px 8px 6px 0}
   #pub.page .pubchips-bar{margin-right:0;padding:6px 0}
+  /* Category chips and Clear: a quarter smaller on the full pages (Explore, Search, My Map). */
+  #pub.page .pubchips-bar{gap:6px}
+  #pub.page .pchip{font-size:9.4px;padding:5px 10px;border-width:1.5px;gap:4.5px}
+  #pub.page .pchip .d{width:6px;height:6px}
+  #pub.page .clear-btn{font-size:9px;padding:5px 9px;margin:4px 6px 4px 0}
   #pub.page #pubCount{padding:8px 4px 6px}
   #pub.page #pubList{overflow:visible;flex:none;display:grid;grid-template-columns:1fr;gap:10px}
   #pub.page .pcard{background:#fff;border:2px solid transparent;border-radius:18px;box-shadow:0 6px 20px rgba(19,41,58,.07);padding:13px 16px}

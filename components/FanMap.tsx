@@ -933,7 +933,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
               )}
               <div className="srch"><input id="pubSearch" type="search" placeholder="Search places…" autoComplete="off" /></div>
               <div className="pubchips-wrapper">
-                <button className="pchip clear-btn" id="clearBtn">✕ Clear Search</button>
+                <button className="pchip clear-btn" id="clearBtn">✕ Clear</button>
                 <div className="pubchips-bar" id="pubChips" />
               </div>
               <div id="pubCount" />
@@ -963,7 +963,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           <aside className="publeft" id="pubLeft">
             <div className="sheethandle" id="sheetHandle" />
             <div className="pubchips-wrapper">
-              <button className="pchip clear-btn" id="clearBtn">✕ Clear Search</button>
+              <button className="pchip clear-btn" id="clearBtn">✕ Clear</button>
               <div className="pubchips-bar" id="pubChips" />
             </div>
             <section className="gpick" id="pubGroups" aria-label="Groups" hidden />
