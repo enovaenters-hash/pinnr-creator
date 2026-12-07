@@ -255,7 +255,9 @@ export const FAN_CSS = `
   /* Explore: the home map, New POVs beside it, then the search box, chips and list (same as the Search tab) under it. */
   #pub.page.home.withlist{height:auto}
   #pub.page.home.withlist .pagewrap{padding:0;max-width:none;height:auto}
-  #pub.page.home.withlist .publist{display:block;margin-top:22px}
+  #pub.page.home.withlist .publist{display:flex;flex-direction:column;margin-top:16px}
+  #pub.page.home.withlist .pubchips-wrapper{order:-1;padding-bottom:6px}
+  #pub.page.home.withlist .publist .srch{padding:4px 0 8px}
   #pub.page.home.withlist .exhero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   #pub.page.home.withlist .exside{min-width:0}
   #pub.page.home.withlist .pubmain{height:46vh;min-height:320px;max-height:520px}

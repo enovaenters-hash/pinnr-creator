@@ -49,7 +49,7 @@ export default function ExploreVideos({ videos }: { videos: HomeVideo[] | null }
   const pills = [{ key: 'all', label: 'All' }, ...CONTENT_TYPES];
 
   return (
-    <section className="mt-10" aria-labelledby="explore-videos">
+    <section aria-labelledby="explore-videos">
       <div className="flex items-baseline justify-between mb-3">
         <h2 id="explore-videos" className="text-2xl font-semibold">Explore videos</h2>
         <Link href="/#explore" className="text-sm font-bold text-glacier hover:underline">See all →</Link>
