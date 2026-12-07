@@ -89,7 +89,9 @@ export default function Home() {
     <>
     <SiteNav active="home" />
     <main className="flex-1 bg-cloud text-ink">
-      <div className="max-w-5xl mx-auto px-4 pb-28">
+      {/* Color blocking: each section is a full-width band (frost, sun, ice, cloud), with the content kept to the page width. */}
+      <div className="bg-frost">
+      <div className="max-w-5xl mx-auto px-4 pb-10">
         {/* Hero: tagline, then the Phoenix map + newest pins, then search */}
         <header className="pt-8 sm:pt-12 pb-2">
           <h1 className="font-display font-bold tracking-tight leading-[1.05] whitespace-nowrap text-[clamp(1.4rem,6.4vw,3.75rem)]">
@@ -111,9 +113,13 @@ export default function Home() {
             </FanMap>
           </div>
         </header>
+      </div>
+      </div>
 
-        {/* POVGo Featured: the 3 featured slots, always on one line */}
-        <section id="explore" className="mt-10 scroll-mt-4">
+      {/* POVGo Featured: the 3 featured slots, always on one line */}
+      <div className="bg-sun-soft">
+      <div className="max-w-5xl mx-auto px-4 py-10">
+        <section id="explore" className="scroll-mt-4">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-2xl font-semibold">POVGo Featured</h2>
             <Link href="/" className="text-sm font-bold text-glacier hover:underline">See on map →</Link>
@@ -128,22 +134,26 @@ export default function Home() {
             {featured?.slice(0, 3).map((v, i) => <PosterTile key={v.id} video={v} rank={i + 1} />)}
           </div>
         </section>
+      </div>
+      </div>
 
-        <section className="mt-10">
+      <div className="bg-ice">
+      <div className="max-w-5xl mx-auto px-4 py-10">
+        <section>
           <div className="flex items-baseline justify-between mb-3">
-            <h2 className="text-2xl font-semibold">{showAllCreators ? 'All Creators' : 'New Creators'}</h2>
+            <h2 className="text-2xl font-semibold text-white">{showAllCreators ? 'All Creators' : 'New Creators'}</h2>
             <button type="button" onClick={toggleAllCreators} aria-expanded={showAllCreators}
-              className="text-sm font-bold text-glacier hover:underline">
+              className="text-sm font-bold text-white hover:underline">
               {showAllCreators ? 'Show less' : 'See all →'}
             </button>
           </div>
           {creatorList === null && <Skeleton rows />}
-          {creatorList?.length === 0 && <p className="text-sm text-gray-500">No creators yet.</p>}
+          {creatorList?.length === 0 && <p className="text-sm text-white/90">No creators yet.</p>}
           <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {creatorList?.map((c) => (
               <li key={c.id}>
                 <Link href={`/c/${c.tiktok_username}`}
-                  className="card flex items-center gap-3 p-3 border-2 border-transparent hover:border-ice transition-colors">
+                  className="card flex items-center gap-3 p-3 border-2 border-transparent hover:border-sun transition-colors">
                   <Avatar creator={c} />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{c.display_name || c.tiktok_username}</p>
@@ -154,10 +164,17 @@ export default function Home() {
             ))}
           </ul>
         </section>
+      </div>
+      </div>
 
+      <div className="bg-cloud">
+      <div className="max-w-5xl mx-auto px-4 py-10">
         <ExploreVideos videos={mapVideos} />
+      </div>
+      </div>
 
-        <footer className="mt-16 pt-6 border-t border-gray-200 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-gray-500">
+      <div className="max-w-5xl mx-auto px-4 pb-28">
+        <footer className="pt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-gray-500">
           <Link href="/signup" className="hover:text-ink">Become a creator</Link>
           <Link href="/privacy" className="hover:text-ink">Privacy Policy</Link>
           <Link href="/terms" className="hover:text-ink">Terms of Service</Link>
