@@ -8,42 +8,18 @@ import { CONTENT_TYPES, creatorTypes } from '@/lib/types';
 
 export type HomeVideo = PublicVideo;
 
-/** Small seeded random generator, so the creator order stays put while the visitor switches categories. */
-function rng(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** Newest first: by the day it was posted on TikTok, or when it was added here when that day is unknown. */
+export function newestFirst(videos: HomeVideo[], limit = 12): HomeVideo[] {
+  const when = (v: HomeVideo) => Date.parse(v.posted_at ?? v.created_at) || 0;
+  return [...videos].sort((a, b) => when(b) - when(a)).slice(0, limit);
 }
 
-/**
- * Mix creators instead of showing whatever synced last: one video per creator in turn (each creator's
- * newest first), starting from a different random creator order on every visit, until there are 12.
- */
-export function mixCreators(videos: HomeVideo[], rand: () => number, limit = 12): HomeVideo[] {
-  const byCreator = new Map<string, HomeVideo[]>();
-  videos.forEach((v) => {
-    const k = v.creators?.tiktok_username ?? v.creator_id;
-    byCreator.set(k, [...(byCreator.get(k) ?? []), v]);
-  });
-  const queues = [...byCreator.values()];
-  for (let i = queues.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [queues[i], queues[j]] = [queues[j], queues[i]]; }
-  const out: HomeVideo[] = [];
-  while (out.length < limit && queues.some((q) => q.length)) {
-    for (const q of queues) { const v = q.shift(); if (v && out.length < limit) out.push(v); }
-  }
-  return out;
-}
-
-/** Category pills above a 3 x 4 grid of videos. Picking a category shows that category's newest 12. */
+/** Category pills above a 3 x 4 grid of videos, always newest to oldest. Picking a category shows that category's newest 12. */
 export default function ExploreVideos({ videos }: { videos: HomeVideo[] | null }) {
   const [cat, setCat] = useState<string>('all');
-  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const shown = useMemo(
-    () => mixCreators((videos ?? []).filter((v) => cat === 'all' || creatorTypes(v.creators).includes(cat)), rng(seed)),
-    [videos, cat, seed],
+    () => newestFirst((videos ?? []).filter((v) => cat === 'all' || creatorTypes(v.creators).includes(cat))),
+    [videos, cat],
   );
 
   const pills = [{ key: 'all', label: 'All' }, ...CONTENT_TYPES];
