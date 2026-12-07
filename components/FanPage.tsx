@@ -13,6 +13,7 @@ import BottomNav from '@/components/BottomNav';
 import SiteNav from '@/components/SiteNav';
 import CreatorDashboard from '@/components/CreatorDashboard';
 import { NotConfigured } from '@/components/AuthCard';
+import { isGuestFlag, setGuestFlag } from '@/lib/guest';
 
 const FanMap = dynamic(() => import('@/components/FanMap'), { ssr: false });
 
@@ -53,6 +54,8 @@ export default function FanPage() {
   const [pickNew, setPickNew] = useState('');
   const [discover, setDiscover] = useState<FanVideo[] | null>(null);
   const [dtypes, setDtypes] = useState<string[]>([]); // chosen discover types; empty = All
+  const [guest, setGuest] = useState(false); // browsing without an account: looks around, any tap asks them to log in
+  const [ask, setAsk] = useState(false); // the "Let's get you logged in" popup
 
   const go = useCallback((v: View, t: FTab = 'latest') => {
     setView(v); setFtab(t);
@@ -73,10 +76,11 @@ export default function FanPage() {
   }, []);
 
   /** Newest videos from creators this person doesn't follow yet (their own are left out). */
-  const loadDiscover = useCallback(async (ids: string[], me: string) => {
+  const loadDiscover = useCallback(async (ids: string[], me: string | null) => {
     let q = getSupabase().from('videos').select(FAN_VIDEO_FIELDS)
-      .eq('hidden', false).eq('creators.hidden', false).neq('creator_id', me)
+      .eq('hidden', false).eq('creators.hidden', false)
       .order('posted_at', { ascending: false, nullsFirst: false }).limit(80);
+    if (me) q = q.neq('creator_id', me);
     if (ids.length) q = q.not('creator_id', 'in', `(${ids.join(',')})`);
     const { data } = await q;
     setDiscover((data as unknown as FanVideo[]) ?? []);
@@ -91,6 +95,17 @@ export default function FanPage() {
     );
   }, []);
 
+  /** Guest view: the public creators and newest videos, nothing personal. */
+  const loadGuest = useCallback(async () => {
+    setGuest(true); setName('Guest'); setUid(null);
+    setFinding(true); setFeed([]);
+    const { data } = await getSupabase().from('creators').select('id, tiktok_username, display_name, avatar_url').eq('hidden', false).order('created_at', { ascending: false }).limit(60);
+    setCreators((data as FanCreator[]) ?? []);
+    loadDiscover([], null);
+  }, [loadDiscover]);
+
+  function startGuest() { setGuestFlag(true); loadGuest(); }
+
   useEffect(() => {
     if (!supabaseConfigured) return;
     // Older links: ?view=creator -> My Spots, ?view=videos -> Saved, ?view=map or lists -> scroll down to the map.
@@ -103,7 +118,8 @@ export default function FanPage() {
     const supabase = getSupabase();
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { setUid(null); return; }
+      if (!session) { if (isGuestFlag()) loadGuest(); else setUid(null); return; }
+      setGuestFlag(false); // signed in now, so the guest flag is done with
       const id = session.user.id;
       const [f, s, l, c, me] = await Promise.all([
         supabase.from('follows').select('creator_id, creators(id, tiktok_username, display_name, avatar_url, hidden)').eq('user_id', id),
@@ -136,7 +152,7 @@ export default function FanPage() {
         if (perm?.state === 'granted') locate();
       } catch { /* not supported; the "Use my location" button still works */ }
     })();
-  }, [loadFeed, loadDiscover, locate]);
+  }, [loadFeed, loadDiscover, locate, loadGuest]);
 
   // Old links to the map (/fan?view=map, ?list=...) land on Following and scroll down to it.
   useEffect(() => {
@@ -256,7 +272,7 @@ export default function FanPage() {
     return <><SiteNav active="login" /><main className="flex-1 flex items-center justify-center text-sm text-gray-500">Loading…</main></>;
   }
 
-  if (uid === null) {
+  if (uid === null && !guest) {
     return (
       <>
         <SiteNav active="login" />
@@ -267,6 +283,7 @@ export default function FanPage() {
             <div className="mt-6 grid gap-2">
               <Link href="/signup" className="btn-sun py-3 text-sm">Join POVGo</Link>
               <Link href="/login?next=/fan" className="btn-ghost py-3 text-sm">Sign in</Link>
+              <button type="button" onClick={startGuest} className="btn-ghost py-3 text-sm">Continue as guest</button>
               <Link href="/" className="text-sm font-bold text-glacier hover:underline mt-1">Just explore the map →</Link>
             </div>
           </div>
@@ -299,14 +316,15 @@ export default function FanPage() {
   return (
     <>
       <SiteNav active="login" />
-      <main className="flex-1 bg-cloud text-ink">
+      <main className="flex-1 bg-cloud text-ink"
+        onClickCapture={guest ? (e) => { e.preventDefault(); e.stopPropagation(); setAsk(true); } : undefined}>
         <div className="max-w-5xl mx-auto px-4 pt-5 pb-28">
           {/* Who (the main navigation is the bar along the bottom) */}
           <header className="flex flex-wrap items-center gap-x-4 gap-y-3 mb-5">
             <div className="min-w-0">
               <h1 className="font-display text-2xl sm:text-3xl font-semibold leading-tight truncate">Hey, {name}</h1>
               <p className="text-xs sm:text-sm font-bold text-gray-500">
-                {saved.length} saved · {lists.length} list{lists.length === 1 ? '' : 's'} · {follows.length} creator{follows.length === 1 ? '' : 's'}
+                {guest ? 'Looking around as a guest' : `${saved.length} saved · ${lists.length} list${lists.length === 1 ? '' : 's'} · ${follows.length} creator${follows.length === 1 ? '' : 's'}`}
               </p>
             </div>
           </header>
@@ -441,7 +459,7 @@ export default function FanPage() {
         </div>
       </main>
 
-      <BottomNav active={view} onSelect={(v) => go(v)} />
+      <BottomNav active={view} onSelect={(v) => (guest && v === 'myspots' ? setAsk(true) : go(v))} />
 
       {pickFor && (
         <div className="fixed inset-0 z-[1300] flex items-end sm:items-center justify-center bg-ink/50 p-3" onClick={() => setPickFor(null)}>
@@ -463,6 +481,20 @@ export default function FanPage() {
               <button type="submit" disabled={!pickNew.trim()} className="btn-sun px-4 py-2 text-sm disabled:opacity-50">Create</button>
             </form>
             <button type="button" onClick={() => { setPickFor(null); setPickNew(''); }} className="btn-ghost w-full py-2 text-sm mt-3">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {guest && ask && (
+        <div className="fixed inset-0 z-[1400] flex items-end sm:items-center justify-center bg-ink/50 p-3" onClick={() => setAsk(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="guest-ask-title" onClick={(e) => e.stopPropagation()}
+            className="card w-full max-w-sm p-6 bg-white rounded-2xl text-center">
+            <h2 id="guest-ask-title" className="text-2xl font-semibold text-ink">Let’s Get You Logged In...</h2>
+            <p className="text-sm text-gray-600 mt-2">It’s free. Follow creators, save the spots you want to try and see them all on your own map.</p>
+            <div className="mt-5 grid gap-2">
+              <Link href="/signup" className="btn-sun py-3 text-sm">Sign Up / Log In</Link>
+              <button type="button" onClick={() => setAsk(false)} className="btn-ghost py-3 text-sm" autoFocus>Not Yet</button>
+            </div>
           </div>
         </div>
       )}
