@@ -4,7 +4,7 @@
 
 export type AchievementId =
   | 'welcome' | 'first-save' | 'five-spots' | 'fan-club' | 'curator' | 'connector'
-  | 'on-the-map' | 'top-3-set' | 'first-fan-save' | 'recruiter' | 'top-pick';
+  | 'on-the-map' | 'top-3-set' | 'first-fan-save' | 'recruiter' | 'top-pick' | 'certified-star';
 
 export interface Achievement {
   id: AchievementId;
@@ -14,6 +14,10 @@ export interface Achievement {
   side: 'fan' | 'creator';
   /** False when the app has nothing to trigger it yet; the card art exists for later. */
   live: boolean;
+  /** Who is on the card when it isn't the side's usual mascot. */
+  mascot?: 'dash' | 'dot';
+  /** A reward for finishing the set: not counted in the header progress bar. */
+  bonus?: boolean;
 }
 
 /** In the order they should show when several are waiting. */
@@ -23,6 +27,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'five-spots', title: '5 Spots!', sub: "You're officially locked in!!", side: 'fan', live: true },
   { id: 'fan-club', title: 'Fan Club', sub: 'You followed your first creator!', side: 'fan', live: true },
   { id: 'curator', title: 'Curator', sub: 'Your first group is saved!!', side: 'fan', live: true },
+  // Fans (non-creators) who finish every fan achievement. Dot presents it. Earns the star badge by their account button.
+  { id: 'certified-star', title: 'Certified Star', sub: "You're Officially a Certified Star", side: 'fan', live: true, mascot: 'dot', bonus: true },
   // Only creators have referral codes today, so a fan can't refer anyone yet. Turn on when fans get codes.
   { id: 'connector', title: 'Connector', sub: 'Your referral brought a new friend!!', side: 'fan', live: false },
   { id: 'on-the-map', title: 'On the Map', sub: "You're live! Fans can find you now.", side: 'creator', live: true },
@@ -34,7 +40,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 ];
 
 export const achievementImage = (a: Achievement) =>
-  `/achievements/${a.id}-${a.side === 'creator' ? 'dot' : 'dash'}.webp`;
+  `/achievements/${a.id}-${a.mascot ?? (a.side === 'creator' ? 'dot' : 'dash')}.webp`;
 
 /**
  * Where each user's already-shown achievements are kept (Supabase auth user metadata).

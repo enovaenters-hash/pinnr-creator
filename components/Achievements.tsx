@@ -130,10 +130,14 @@ export default function Achievements() {
       if (!seen.current.has(BASELINE_DONE)) {
         await markSeen([...BASELINE_ONLY.filter((id) => earned.has(id)), BASELINE_DONE]);
       }
+      // Header bar: fans count the fan achievements, creators count all of them (bonus rewards aren't counted).
+      const mine = ACHIEVEMENTS.filter((a) => a.live && !a.bonus && (isCreator || a.side === 'fan'));
+      const has = (id: AchievementId) => earned.has(id) || seen.current.has(id);
+      const done = mine.filter((a) => has(a.id)).length;
+      publishProgress({ done, total: mine.length });
+      // Fans who finish the whole fan set become a Certified Star.
+      if (!isCreator && done === mine.length) earned.add('certified-star');
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
-      // Header bar: fans count the fan achievements, creators count all of them.
-      const mine = ACHIEVEMENTS.filter((a) => a.live && (isCreator || a.side === 'fan'));
-      publishProgress({ done: mine.filter((a) => earned.has(a.id) || seen.current.has(a.id)).length, total: mine.length });
       setQueue((q) => {
         const ids = new Set(q.map((a) => a.id));
         return [...q, ...waiting.filter((a) => !ids.has(a.id))];
