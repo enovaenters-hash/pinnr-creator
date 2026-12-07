@@ -62,7 +62,8 @@ export default function NavLinks({ active, className = '', compact = false }: { 
             <span aria-hidden="true" className={`text-[10px] transition-transform ${open ? 'rotate-180' : ''}`}>▼</span>
           </button>
           {open && (
-            <div role="menu" className="absolute right-0 top-full mt-2 w-40 rounded-2xl bg-white p-1.5 shadow-[0_10px_30px_rgba(19,41,58,.18)] ring-1 ring-black/5">
+            <div role="menu" className="absolute right-0 top-full mt-2 w-48 rounded-2xl bg-white p-1.5 shadow-[0_10px_30px_rgba(19,41,58,.18)] ring-1 ring-black/5">
+              <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Account settings</Link>
               <button role="menuitem" type="button" onClick={signOut} className="w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Sign out</button>
             </div>
           )}
