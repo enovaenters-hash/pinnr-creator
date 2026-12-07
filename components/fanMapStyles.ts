@@ -255,16 +255,18 @@ export const FAN_CSS = `
   /* Explore: the home map, New POVs beside it, then the search box, chips and list (same as the Search tab) under it. */
   #pub.page.home.withlist{height:auto}
   #pub.page.home.withlist .pagewrap{padding:0;max-width:none;height:auto}
-  #pub.page.home.withlist .publist{display:flex;flex-direction:column;margin-top:16px}
+  #pub.page.home.withlist .publist{display:flex;flex-direction:column;margin-top:12px}
   /* Explore shows only the chips under the map: the search box, count and list stay in the page (the map script needs them) but hidden. */
   #pub.page.home.withlist .publist .srch,#pub.page.home.withlist #pubCount,#pub.page.home.withlist #pubList,#pub.page.home.withlist .exside{display:none}
   #pub.page.home.withlist .pubchips-wrapper{order:-1;padding-bottom:6px}
   #pub.page.home.withlist .publist .srch{padding:4px 0 8px}
   #pub.page.home.withlist .exhero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   #pub.page.home.withlist .exside{min-width:0}
-  #pub.page.home.withlist .pubmain{height:46vh;min-height:320px;max-height:520px}
-  @media(min-width:1024px){
-    #pub.page.home.withlist .pubmain{height:min(64vh,580px);min-height:460px;max-height:none}
+  /* The map takes whatever height is left on the first screen, so the chips under it are visible without scrolling
+     (top bar + headline block above it, chips + bottom bar below it). */
+  #pub.page.home.withlist .pubmain{height:calc(100vh - 270px);height:calc(100dvh - 270px);min-height:300px;max-height:640px}
+  @media(min-width:640px){
+    #pub.page.home.withlist .pubmain{height:calc(100vh - 298px);height:calc(100dvh - 298px);min-height:340px}
   }
   /* My Map (fan page): the same page layout, sitting inside the fan page's own container. */
   #pub.page.mine .pagewrap{max-width:none;padding:0 0 8px}

@@ -52,7 +52,10 @@ export default function NavLinks({ active, className = '', compact = false }: { 
   return (
     <nav aria-label="Main" className={`flex items-center gap-0.5 sm:gap-1.5 ${className}`}>
       {who === null ? (
-        <Link href="/login" className={`${pill} ${active === 'login' ? on : 'bg-white shadow-sm'}`}>Sign in</Link>
+        <>
+          <Link href="/login" className={`${pill} ${active === 'login' ? on : 'bg-white shadow-sm'}`}>Sign in</Link>
+          {active === 'home' && <Link href="/signup" className={`${pill} bg-sun shadow-sm hover:bg-sun-dark`}>Join free</Link>}
+        </>
       ) : who === undefined ? (
         <span className={`${pill} invisible`} aria-hidden="true">Sign in</span>
       ) : (
