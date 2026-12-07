@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
-import { ACHIEVEMENTS, SEEN_KEY, achievementImage, type Achievement, type AchievementId } from '@/lib/achievements';
+import { ACHIEVEMENTS, BASELINE_DONE, BASELINE_ONLY, RESET_AT, SEEN_KEY, achievementImage, type Achievement, type AchievementId } from '@/lib/achievements';
 
 /** Pages where nothing pops up (signing in, admin tools). */
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
 /** A video started this recently counts as "still watching", so new cards wait in the bubble. */
 const WATCHING_MS = 45_000;
-const LOCAL_KEY = 'povgo_ach_seen_v1';
+const LOCAL_KEY = 'povgo_ach_seen_v2';
 
 const readLocal = (uid: string): string[] => {
   try { const m = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}'); return Array.isArray(m[uid]) ? m[uid] : []; } catch { return []; }
@@ -28,9 +28,9 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<Set<Achieveme
   };
 
   const [saves, follows, lists, creator] = await Promise.all([
-    count(sb.from('saved_videos').select('video_id', { count: 'exact', head: true }).eq('user_id', uid)),
-    count(sb.from('follows').select('creator_id', { count: 'exact', head: true }).eq('user_id', uid)),
-    count(sb.from('lists').select('id', { count: 'exact', head: true }).eq('user_id', uid)),
+    count(sb.from('saved_videos').select('video_id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', RESET_AT)),
+    count(sb.from('follows').select('creator_id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', RESET_AT)),
+    count(sb.from('lists').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', RESET_AT)),
     sb.from('creators').select('id').eq('id', uid).maybeSingle(),
   ]);
   if (saves >= 1) got.add('first-save');
@@ -40,7 +40,7 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<Set<Achieveme
 
   if (creator.data) {
     const [pinned, featured, fanSaves, codes, refs] = await Promise.all([
-      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null)),
+      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null).gte('created_at', RESET_AT)),
       count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).eq('featured', true)),
       sb.rpc('video_save_counts'),
       sb.from('referral_codes').select('code').eq('creator_id', uid),
@@ -124,6 +124,10 @@ export default function Achievements() {
     lastCheck.current = Date.now();
     try {
       const earned = await earnedFor(getSupabase(), user.id);
+      // First check since the reset: quietly mark the no-timestamp ones they already had.
+      if (!seen.current.has(BASELINE_DONE)) {
+        await markSeen([...BASELINE_ONLY.filter((id) => earned.has(id)), BASELINE_DONE]);
+      }
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
       setQueue((q) => {
         const ids = new Set(q.map((a) => a.id));
@@ -132,7 +136,7 @@ export default function Achievements() {
     } finally {
       checking.current = false;
     }
-  }, [user]);
+  }, [user, markSeen]);
 
   // When to check: sign-in, page change, focus, a minute's interval, and shortly after any tap
   // (saving, following and making groups all start with a tap).

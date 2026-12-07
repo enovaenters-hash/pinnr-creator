@@ -36,5 +36,21 @@ export const ACHIEVEMENTS: Achievement[] = [
 export const achievementImage = (a: Achievement) =>
   `/achievements/${a.id}-${a.side === 'creator' ? 'dot' : 'dash'}.webp`;
 
-/** Where each user's already-shown achievements are kept (Supabase auth user metadata). */
-export const SEEN_KEY = 'achievements_seen';
+/**
+ * Where each user's already-shown achievements are kept (Supabase auth user metadata).
+ * Bumping the version resets everyone (the old key is simply ignored).
+ */
+export const SEEN_KEY = 'achievements_seen_v2';
+
+/**
+ * Fresh start (owner, Dec 6, 2026, 9:20 PM Phoenix): only activity from this moment counts.
+ * Saves, follows, groups and pinned videos are counted by their created_at.
+ */
+export const RESET_AT = '2026-12-07T04:20:00Z';
+
+/**
+ * These have no timestamp to compare with RESET_AT, so anyone who already qualifies the first time we check
+ * after the reset gets them marked as seen quietly; they only fire for new progress.
+ */
+export const BASELINE_ONLY: AchievementId[] = ['top-3-set', 'first-fan-save', 'recruiter'];
+export const BASELINE_DONE = '_baseline';
