@@ -86,8 +86,10 @@ function groupPlaces(rows: Row[]): { places: Place[]; creators: CreatorInfo[] } 
  * only `initialCreator`'s spots are shown, and other parts of the page can open a spot by firing
  * `window.dispatchEvent(new CustomEvent('povgo:focus', { detail: { id: <video id>, play: true } }))`.
  */
-export default function FanMap({ initialCreator = null, embedded = false, home = false, view = null, mine = false, search = false }: {
+export default function FanMap({ initialCreator = null, embedded = false, home = false, view = null, mine = false, search = false, withList = false, children }: {
   initialCreator?: string | null; embedded?: boolean;
+  /** Explore page: the home map plus the search box, category chips and scrolling place list under it. `children` sit beside the map (New POVs). */
+  withList?: boolean; children?: React.ReactNode;
   /** Search tab: the full map, the category chips, and a scrolling list that shows 15 places at a time (15 more as you scroll). */
   search?: boolean;
   /**
@@ -95,11 +97,12 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
    * dropdown picks one of their lists ("All saved" or a list). A panel under the map edits the chosen list.
    */
   mine?: boolean;
-  /** Home-page map: just the map and its video panel (no bar, search or list), same pins and behaviour as /map. */
+  /** Home-page map: just the map and its video panel (no bar, search or list) unless `withList`, same pins and behaviour as /map. */
   home?: boolean;
   /** Fixed starting view (e.g. Phoenix) instead of fitting every pin. */
   view?: { center: [number, number]; zoom: number } | null;
 }) {
+  const listy = search || withList; // the search tab and Explore both show the 15-at-a-time place list
   useEffect(() => {
     if (!supabaseConfigured) return;
     let disposed = false;
@@ -786,7 +789,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
 
       function applyPubFilter(fit?: boolean) {
         let shown = 0, okCount = 0, listed = 0; const pts: [number, number][] = [];
-        if (search) {
+        if (listy) {
           // A new search or category starts the list over at 15, back at the top.
           const sig = `${pubQuery}|${[...pubActive].sort().join(',')}|${groupOn}`;
           if (sig !== searchSig) { searchSig = sig; searchLimit = SEARCH_STEP; $('pubList').scrollTop = 0; }
@@ -795,7 +798,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           const ok = visiblePub(i);
           const showPin = ok || pubVidP === p;
           if (ok) okCount++;
-          const inList = ok && (!search || listed++ < searchLimit);
+          const inList = ok && (!listy || listed++ < searchLimit);
           if (pubMarkers[i]) { if (showPin) pubmap!.addLayer(pubMarkers[i]); else pubmap!.removeLayer(pubMarkers[i]); }
           $('pubList').querySelectorAll(`.pcard[data-i="${i}"]`).forEach((c) => { (c as HTMLElement).style.display = inList ? '' : 'none'; });
           if (showPin) { shown++; pts.push([p.lat, p.lon]); }
@@ -804,7 +807,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           const any = [...sec.querySelectorAll('.pcard')].some((c) => (c as HTMLElement).style.display !== 'none');
           (sec as HTMLElement).style.display = any ? '' : 'none';
         });
-        $('pubCount').textContent = search
+        $('pubCount').textContent = listy
           ? `Showing ${Math.min(searchLimit, okCount)} of ${okCount} place${okCount === 1 ? '' : 's'}`
           : `${shown} place${shown === 1 ? '' : 's'}`;
         if (fit && view) pubmap!.setView(view.center, view.zoom);
@@ -815,7 +818,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         }
       }
 
-      if (search) {
+      if (listy) {
         // Scrolled to the bottom of the list: show 15 more.
         $('pubList').addEventListener('scroll', () => {
           const l = $('pubList');
@@ -884,7 +887,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       if (onGroup) window.removeEventListener('povgo:group', onGroup);
       pubmap?.remove(); pubmap = null;
     };
-  }, [initialCreator, embedded, home, view, mine, search]);
+  }, [initialCreator, embedded, home, view, mine, search, withList]);
 
   if (!supabaseConfigured) return <p className="p-6 text-sm">Supabase isn&apos;t connected yet.</p>;
 
@@ -894,7 +897,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       <>
         <style>{FAN_CSS}</style>
         {!home && !mine && <SiteNav active={search ? undefined : 'home'} />}
-        <div id="pub" className={home ? 'page home' : mine ? 'page mine' : search ? 'page search' : 'page'}>
+        <div id="pub" className={home ? (withList ? 'page home search withlist' : 'page home') : mine ? 'page mine' : search ? 'page search' : 'page'}>
           <div className="pagewrap">
             <div className="pubbar">
               <a className="pfp" id="pubPfp" href="/" title="POVGo home" />
@@ -902,10 +905,20 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
               <a className="pubview" id="pubView" href="/" hidden>View page</a>
               <select className="pubsel" id="pubCreator" style={mine ? { display: 'none' } : undefined} aria-label="Choose creator"><option>{mine ? 'All saved' : 'All creators'}</option></select>
             </div>
+            {withList ? (
+              <div className="exhero">
+                <div className="pubmain">
+                  <div id="pubmap"><div className="pubload" id="pubLoading">Loading map…</div></div>
+                  <aside className="pubright" id="pubRight" />
+                </div>
+                <div className="exside">{children}</div>
+              </div>
+            ) : (
             <div className="pubmain">
               <div id="pubmap"><div className="pubload" id="pubLoading">Loading map…</div></div>
               <aside className="pubright" id="pubRight" />
             </div>
+            )}
             {mine && <section className="gpick" id="pubGroups" aria-label="Groups" />}
             <section className="publist" id="pubLeft" aria-label="Places">
               {search && (

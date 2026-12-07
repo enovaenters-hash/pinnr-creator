@@ -247,6 +247,17 @@ export const FAN_CSS = `
   #pub.page.home .pubbar,#pub.page.home .publist{display:none}
   #pub.page.home .pubmain{height:100%;min-height:0;max-height:none;position:relative}
   @media(min-width:761px){#pub.page.home .pubright{position:absolute;right:0;top:0;bottom:0;width:340px;min-width:340px;z-index:900}}
+  /* Explore: the home map, New POVs beside it, then the search box, chips and list (same as the Search tab) under it. */
+  #pub.page.home.withlist{height:auto}
+  #pub.page.home.withlist .pagewrap{padding:0;max-width:none;height:auto}
+  #pub.page.home.withlist .publist{display:block;margin-top:22px}
+  #pub.page.home.withlist .exhero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  #pub.page.home.withlist .exside{min-width:0}
+  #pub.page.home.withlist .pubmain{height:46vh;min-height:320px;max-height:520px}
+  @media(min-width:1024px){
+    #pub.page.home.withlist .exhero{grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+    #pub.page.home.withlist .pubmain{height:min(64vh,580px);min-height:460px;max-height:none}
+  }
   /* My Map (fan page): the same page layout, sitting inside the fan page's own container. */
   #pub.page.mine .pagewrap{max-width:none;padding:0 0 8px}
   #pub.page.mine .pubbar{padding-bottom:10px}
