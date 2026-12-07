@@ -7,6 +7,7 @@ import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, inputClass, primaryBtn } from '@/components/AuthCard';
 import EmailCode from '@/components/EmailCode';
 import NewPassword from '@/components/NewPassword';
+import { setGuestFlag } from '@/lib/guest';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -90,6 +91,7 @@ export default function LoginPage() {
           <span className="h-px flex-1 bg-gray-200" />New here?<span className="h-px flex-1 bg-gray-200" />
         </div>
         <Link href="/signup" className="btn-ghost w-full py-3 text-sm text-center block">Join POVGo</Link>
+        <button type="button" onClick={() => { setGuestFlag(true); router.replace('/fan'); }} className="block mx-auto text-sm font-bold text-glacier hover:underline">Continue as guest</button>
       </form>
       )}
     </AuthCard>
