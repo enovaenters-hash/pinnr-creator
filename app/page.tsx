@@ -82,15 +82,16 @@ export default function Home() {
     <>
     <SiteNav active="home" />
     <main className="flex-1 bg-cloud text-ink">
-      {/* Color blocking: each section is a full-width band (frost, sun, ice, cloud), with the content kept to the page width. */}
-      <div className="bg-frost">
-      <div className="max-w-5xl mx-auto px-4 pb-10">
+      {/* Color blocking, "Sky" palette: sky-blue fade, white, deep blue, frost, navy. Each band slides over the one above with a rounded top
+          (the -mt matches the rounded radius; the band above gets that much extra bottom padding). Content stays at page width. */}
+      <div className="bg-gradient-to-b from-[#8fd3f2] to-frost">
+      <div className="max-w-5xl mx-auto px-4 pb-14 sm:pb-16">
         {/* Hero: tagline, then the Phoenix map with the category chips under it */}
         <header className="pt-4 sm:pt-6 pb-2">
           <h1 className="font-display font-bold tracking-tight leading-[1.05] whitespace-nowrap text-[clamp(1.7rem,7vw,2.75rem)]">
-            Map It. Tap It. <span className="text-glacier">Live It.</span>
+            Map It. Tap It. <span className="text-[#0e5a82]">Live It.</span>
           </h1>
-          <p className="mt-1 sm:mt-2 text-[13px] sm:text-[17px] font-bold text-gray-600">
+          <p className="mt-1 sm:mt-2 text-[13px] sm:text-[17px] font-bold text-ink/80">
             <span className="sm:hidden">Spots from TikTok creators. Tap a pin to watch.</span>
             <span className="hidden sm:inline">Real spots from TikTok creators. Tap a pin, watch the video, get directions.</span>
           </p>
@@ -104,8 +105,8 @@ export default function Home() {
       </div>
 
       {/* POVGo Featured: the 3 featured slots, always on one line */}
-      <div className="bg-sun-soft">
-      <div className="max-w-5xl mx-auto px-4 py-10">
+      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-white">
+      <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <section id="explore" className="scroll-mt-4">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-2xl font-semibold">POVGo Featured</h2>
@@ -124,13 +125,13 @@ export default function Home() {
       </div>
       </div>
 
-      <div className="bg-ice">
-      <div className="max-w-5xl mx-auto px-4 py-10">
+      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-glacier">
+      <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <section>
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-2xl font-semibold text-white">{showAllCreators ? 'All Creators' : 'New Creators'}</h2>
             <button type="button" onClick={toggleAllCreators} aria-expanded={showAllCreators}
-              className="text-sm font-bold text-white hover:underline">
+              className="text-sm font-bold text-sun hover:underline">
               {showAllCreators ? 'Show less' : 'See all →'}
             </button>
           </div>
@@ -154,19 +155,21 @@ export default function Home() {
       </div>
       </div>
 
-      <div className="bg-cloud">
-      <div className="max-w-5xl mx-auto px-4 py-10">
+      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-frost">
+      <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <ExploreVideos videos={mapVideos} />
       </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 pb-28">
-        <footer className="pt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-gray-500">
-          <Link href="/signup" className="hover:text-ink">Become a creator</Link>
-          <Link href="/privacy" className="hover:text-ink">Privacy Policy</Link>
-          <Link href="/terms" className="hover:text-ink">Terms of Service</Link>
-          <Link href="/admin" className="hover:text-ink">Admin</Link>
-        </footer>
+      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-ink">
+        <div className="max-w-5xl mx-auto px-4 pt-12 pb-28">
+          <footer className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[#bcd0dc]">
+            <Link href="/signup" className="hover:text-white">Become a creator</Link>
+            <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-white">Terms of Service</Link>
+            <Link href="/admin" className="hover:text-white">Admin</Link>
+          </footer>
+        </div>
       </div>
     </main>
     <BottomNav active="explore" />
