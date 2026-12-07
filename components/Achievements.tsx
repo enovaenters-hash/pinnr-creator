@@ -85,7 +85,7 @@ export default function Achievements() {
   // or { detail: { progress: { done: 3, total: 9 } } } for the header bar.
   useEffect(() => {
     const onPreview = (e: Event) => {
-      const d = (e as CustomEvent<{ id?: AchievementId; bubble?: number; progress?: { done: number; total: number } }>).detail ?? {};
+      const d = (e as CustomEvent<{ id?: AchievementId; bubble?: number; progress?: { done: number; total: number; star?: boolean } }>).detail ?? {};
       if (d.progress) { publishProgress(d.progress); return; }
       setPreview(true);
       if (d.bubble) { poppedOnPage.current = true; setOpen(null); setQueue(ACHIEVEMENTS.filter((a) => a.live).slice(0, d.bubble)); return; }
@@ -134,9 +134,10 @@ export default function Achievements() {
       const mine = ACHIEVEMENTS.filter((a) => a.live && !a.bonus && (isCreator || a.side === 'fan'));
       const has = (id: AchievementId) => earned.has(id) || seen.current.has(id);
       const done = mine.filter((a) => has(a.id)).length;
-      publishProgress({ done, total: mine.length });
       // Fans who finish the whole fan set become a Certified Star.
       if (!isCreator && done === mine.length) earned.add('certified-star');
+      // A Certified Star loses the progress bar and gets the star badge by their account button.
+      publishProgress({ done, total: mine.length, star: has('certified-star') });
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
       setQueue((q) => {
         const ids = new Set(q.map((a) => a.id));

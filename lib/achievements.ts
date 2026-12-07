@@ -65,14 +65,14 @@ export const BASELINE_DONE = '_baseline';
 // components/Achievements.tsx works out progress on every check and shares it here;
 // components/AchievementProgress.tsx (in the blue header) shows it.
 
-/** null = signed out or not checked yet. */
-export type AchievementProgress = { done: number; total: number } | null;
+/** null = signed out or not checked yet. `star` = a Certified Star (the bar hides, the star badge shows). */
+export type AchievementProgress = { done: number; total: number; star?: boolean } | null;
 
 let lastProgress: AchievementProgress = null;
 const PROGRESS_EVENT = 'povgo:achievements-progress';
 
 export function publishProgress(p: AchievementProgress) {
-  if (p && lastProgress && p.done === lastProgress.done && p.total === lastProgress.total) return;
+  if (p && lastProgress && p.done === lastProgress.done && p.total === lastProgress.total && !!p.star === !!lastProgress.star) return;
   lastProgress = p;
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(PROGRESS_EVENT));
 }

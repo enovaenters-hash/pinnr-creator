@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
+import StarBadge from '@/components/StarBadge';
 
 export type NavActive = 'home' | 'login' | 'admin';
 
@@ -55,6 +56,8 @@ export default function NavLinks({ active, className = '', compact = false }: { 
       ) : who === undefined ? (
         <span className={`${pill} invisible`} aria-hidden="true">Sign in</span>
       ) : (
+        <>
+        <StarBadge compact={compact} />
         <div ref={box} className="relative z-[1300]">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Your account"
             className={`${pill} ${active === 'login' ? on : 'bg-white shadow-sm'} inline-flex items-center gap-1.5`}>
@@ -68,6 +71,7 @@ export default function NavLinks({ active, className = '', compact = false }: { 
             </div>
           )}
         </div>
+        </>
       )}
     </nav>
   );
