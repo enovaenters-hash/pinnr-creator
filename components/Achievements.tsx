@@ -20,7 +20,7 @@ const writeLocal = (uid: string, ids: string[]) => {
 };
 
 /** Which live achievements this account has earned right now. */
-async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<AchievementId>; isCreator: boolean }> {
+async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<AchievementId>; isCreator: boolean; saves: number }> {
   const got = new Set<AchievementId>(['welcome']);
   const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
     const { count: n, error } = await q;
@@ -56,7 +56,7 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<Ac
       .reduce((n, r) => n + Number(r.total), 0);
     if (referred >= 1) got.add('recruiter');
   }
-  return { got, isCreator: Boolean(creator.data) };
+  return { got, isCreator: Boolean(creator.data), saves };
 }
 
 /**
@@ -125,7 +125,7 @@ export default function Achievements() {
     checking.current = true;
     lastCheck.current = Date.now();
     try {
-      const { got: earned, isCreator } = await earnedFor(getSupabase(), user.id);
+      const { got: earned, isCreator, saves } = await earnedFor(getSupabase(), user.id);
       // First check since the reset: quietly mark the no-timestamp ones they already had.
       if (!seen.current.has(BASELINE_DONE)) {
         await markSeen([...BASELINE_ONLY.filter((id) => earned.has(id)), BASELINE_DONE]);
@@ -137,7 +137,8 @@ export default function Achievements() {
       // Fans who finish the whole fan set become a Certified Star.
       if (!isCreator && done === mine.length) earned.add('certified-star');
       // A Certified Star loses the progress bar and gets the star badge by their account button.
-      publishProgress({ done, total: mine.length, star: has('certified-star') });
+      publishProgress({ done, total: mine.length, star: has('certified-star'), saves,
+        have: ACHIEVEMENTS.filter((a) => has(a.id)).map((a) => a.id) });
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
       setQueue((q) => {
         const ids = new Set(q.map((a) => a.id));
@@ -198,6 +199,12 @@ export default function Achievements() {
   }, [queue, open, quiet, showNext]);
 
   const close = useCallback(() => setOpen(null), []);
+  // Let the Dash tour pause while a card is up, and start once the Welcome card is closed.
+  const lastOpen = useRef<AchievementId | null>(null);
+  useEffect(() => {
+    if (open) { lastOpen.current = open.id; window.dispatchEvent(new CustomEvent('povgo:achievement-modal', { detail: { open: true, id: open.id } })); }
+    else if (lastOpen.current) { window.dispatchEvent(new CustomEvent('povgo:achievement-modal', { detail: { open: false, id: lastOpen.current } })); lastOpen.current = null; }
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };

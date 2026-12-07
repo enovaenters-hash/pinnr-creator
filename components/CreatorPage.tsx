@@ -138,7 +138,7 @@ export default function CreatorPage({ handle }: { handle: string }) {
                   {name}&apos;s Top 3
                 </h1>
                 {showFollow && (
-                  <button onClick={toggleFollow} aria-pressed={following}
+                  <button onClick={toggleFollow} aria-pressed={following} data-tour={following ? undefined : 'follow'}
                     className={`shrink-0 px-3.5 py-1.5 text-xs sm:text-sm ${following ? 'btn-ghost' : 'btn-sun'}`}>
                     {following ? 'Following' : '+ Follow'}
                   </button>

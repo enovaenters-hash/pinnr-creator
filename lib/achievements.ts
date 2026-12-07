@@ -66,13 +66,19 @@ export const BASELINE_DONE = '_baseline';
 // components/AchievementProgress.tsx (in the blue header) shows it.
 
 /** null = signed out or not checked yet. `star` = a Certified Star (the bar hides, the star badge shows). */
-export type AchievementProgress = { done: number; total: number; star?: boolean } | null;
+export type AchievementProgress = {
+  done: number; total: number; star?: boolean;
+  /** Achievements earned or already shown (for the Dash tour). */
+  have?: string[];
+  /** Spots saved since the reset (for "Save N more"). */
+  saves?: number;
+} | null;
 
 let lastProgress: AchievementProgress = null;
 const PROGRESS_EVENT = 'povgo:achievements-progress';
 
 export function publishProgress(p: AchievementProgress) {
-  if (p && lastProgress && p.done === lastProgress.done && p.total === lastProgress.total && !!p.star === !!lastProgress.star) return;
+  if (p && lastProgress && JSON.stringify(p) === JSON.stringify(lastProgress)) return;
   lastProgress = p;
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(PROGRESS_EVENT));
 }
