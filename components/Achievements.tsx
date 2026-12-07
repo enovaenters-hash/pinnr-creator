@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
-import { ACHIEVEMENTS, BASELINE_DONE, BASELINE_ONLY, RESET_AT, SEEN_KEY, achievementImage, type Achievement, type AchievementId } from '@/lib/achievements';
+import { ACHIEVEMENTS, BASELINE_DONE, BASELINE_ONLY, RESET_AT, SEEN_KEY, achievementImage, publishProgress, type Achievement, type AchievementId } from '@/lib/achievements';
 
 /** Pages where nothing pops up (signing in, admin tools). */
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
@@ -20,7 +20,7 @@ const writeLocal = (uid: string, ids: string[]) => {
 };
 
 /** Which live achievements this account has earned right now. */
-async function earnedFor(sb: SupabaseClient, uid: string): Promise<Set<AchievementId>> {
+async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<AchievementId>; isCreator: boolean }> {
   const got = new Set<AchievementId>(['welcome']);
   const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
     const { count: n, error } = await q;
@@ -56,7 +56,7 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<Set<Achieveme
       .reduce((n, r) => n + Number(r.total), 0);
     if (referred >= 1) got.add('recruiter');
   }
-  return got;
+  return { got, isCreator: Boolean(creator.data) };
 }
 
 /**
@@ -81,10 +81,12 @@ export default function Achievements() {
   const quiet = QUIET.test(pathname) && !preview;
 
   // Preview without earning anything: window.dispatchEvent(new CustomEvent('povgo:achievement-preview',
-  // { detail: { id: 'first-save' } })), or { detail: { bubble: 3 } } for the bubble with 3 waiting.
+  // { detail: { id: 'first-save' } })), { detail: { bubble: 3 } } for the bubble with 3 waiting,
+  // or { detail: { progress: { done: 3, total: 9 } } } for the header bar.
   useEffect(() => {
     const onPreview = (e: Event) => {
-      const d = (e as CustomEvent<{ id?: AchievementId; bubble?: number }>).detail ?? {};
+      const d = (e as CustomEvent<{ id?: AchievementId; bubble?: number; progress?: { done: number; total: number } }>).detail ?? {};
+      if (d.progress) { publishProgress(d.progress); return; }
       setPreview(true);
       if (d.bubble) { poppedOnPage.current = true; setOpen(null); setQueue(ACHIEVEMENTS.filter((a) => a.live).slice(0, d.bubble)); return; }
       const a = ACHIEVEMENTS.find((x) => x.id === d.id);
@@ -105,7 +107,7 @@ export default function Achievements() {
 
   // Load what this account has already seen.
   useEffect(() => {
-    if (!user) { seen.current = new Set(); if (!preview) { setQueue([]); setOpen(null); } return; }
+    if (!user) { seen.current = new Set(); publishProgress(null); if (!preview) { setQueue([]); setOpen(null); } return; }
     const fromMeta = Array.isArray(user.user_metadata?.[SEEN_KEY]) ? (user.user_metadata[SEEN_KEY] as string[]) : [];
     seen.current = new Set([...fromMeta, ...readLocal(user.id)]);
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,12 +125,15 @@ export default function Achievements() {
     checking.current = true;
     lastCheck.current = Date.now();
     try {
-      const earned = await earnedFor(getSupabase(), user.id);
+      const { got: earned, isCreator } = await earnedFor(getSupabase(), user.id);
       // First check since the reset: quietly mark the no-timestamp ones they already had.
       if (!seen.current.has(BASELINE_DONE)) {
         await markSeen([...BASELINE_ONLY.filter((id) => earned.has(id)), BASELINE_DONE]);
       }
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
+      // Header bar: fans count the fan achievements, creators count all of them.
+      const mine = ACHIEVEMENTS.filter((a) => a.live && (isCreator || a.side === 'fan'));
+      publishProgress({ done: mine.filter((a) => earned.has(a.id) || seen.current.has(a.id)).length, total: mine.length });
       setQueue((q) => {
         const ids = new Set(q.map((a) => a.id));
         return [...q, ...waiting.filter((a) => !ids.has(a.id))];

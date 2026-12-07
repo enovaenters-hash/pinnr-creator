@@ -54,3 +54,26 @@ export const RESET_AT = '2026-12-07T04:20:00Z';
  */
 export const BASELINE_ONLY: AchievementId[] = ['top-3-set', 'first-fan-save', 'recruiter'];
 export const BASELINE_DONE = '_baseline';
+
+// ─── Header progress ("3 of 9 achievements") ─────────────────────────────────
+// components/Achievements.tsx works out progress on every check and shares it here;
+// components/AchievementProgress.tsx (in the blue header) shows it.
+
+/** null = signed out or not checked yet. */
+export type AchievementProgress = { done: number; total: number } | null;
+
+let lastProgress: AchievementProgress = null;
+const PROGRESS_EVENT = 'povgo:achievements-progress';
+
+export function publishProgress(p: AchievementProgress) {
+  if (p && lastProgress && p.done === lastProgress.done && p.total === lastProgress.total) return;
+  lastProgress = p;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PROGRESS_EVENT));
+}
+
+/** Current progress plus a way to hear about changes (returns an unsubscribe). */
+export const getProgress = () => lastProgress;
+export function onProgress(fn: () => void) {
+  window.addEventListener(PROGRESS_EVENT, fn);
+  return () => window.removeEventListener(PROGRESS_EVENT, fn);
+}
