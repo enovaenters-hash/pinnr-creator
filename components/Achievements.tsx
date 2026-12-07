@@ -1,0 +1,240 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { getSupabase, supabaseConfigured } from '@/lib/supabase';
+import { ACHIEVEMENTS, SEEN_KEY, achievementImage, type Achievement, type AchievementId } from '@/lib/achievements';
+
+/** Pages where nothing pops up (signing in, admin tools). */
+const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
+/** A video started this recently counts as "still watching", so new cards wait in the bubble. */
+const WATCHING_MS = 45_000;
+const LOCAL_KEY = 'povgo_ach_seen_v1';
+
+const readLocal = (uid: string): string[] => {
+  try { const m = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}'); return Array.isArray(m[uid]) ? m[uid] : []; } catch { return []; }
+};
+const writeLocal = (uid: string, ids: string[]) => {
+  try { const m = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}'); m[uid] = ids; localStorage.setItem(LOCAL_KEY, JSON.stringify(m)); } catch { /* private mode */ }
+};
+
+/** Which live achievements this account has earned right now. */
+async function earnedFor(sb: SupabaseClient, uid: string): Promise<Set<AchievementId>> {
+  const got = new Set<AchievementId>(['welcome']);
+  const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+    const { count: n, error } = await q;
+    return error ? 0 : n ?? 0;
+  };
+
+  const [saves, follows, lists, creator] = await Promise.all([
+    count(sb.from('saved_videos').select('video_id', { count: 'exact', head: true }).eq('user_id', uid)),
+    count(sb.from('follows').select('creator_id', { count: 'exact', head: true }).eq('user_id', uid)),
+    count(sb.from('lists').select('id', { count: 'exact', head: true }).eq('user_id', uid)),
+    sb.from('creators').select('id').eq('id', uid).maybeSingle(),
+  ]);
+  if (saves >= 1) got.add('first-save');
+  if (saves >= 5) got.add('five-spots');
+  if (follows >= 1) got.add('fan-club');
+  if (lists >= 1) got.add('curator');
+
+  if (creator.data) {
+    const [pinned, featured, fanSaves, codes, refs] = await Promise.all([
+      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null)),
+      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).eq('featured', true)),
+      sb.rpc('video_save_counts'),
+      sb.from('referral_codes').select('code').eq('creator_id', uid),
+      sb.rpc('referral_stats'),
+    ]);
+    if (pinned >= 1) got.add('on-the-map');
+    if (featured >= 3) got.add('top-3-set');
+    if (((fanSaves.data ?? []) as { saves: number }[]).some((r) => Number(r.saves) > 0)) got.add('first-fan-save');
+    // Only the creator's own codes (plus codes they deleted, code = null); admins also get house-code rows.
+    const mine = new Set(((codes.data ?? []) as { code: string }[]).map((c) => c.code));
+    const referred = ((refs.data ?? []) as { code: string | null; total: number }[])
+      .filter((r) => r.code === null || mine.has(r.code))
+      .reduce((n, r) => n + Number(r.total), 0);
+    if (referred >= 1) got.add('recruiter');
+  }
+  return got;
+}
+
+/**
+ * Dash & Dot achievement celebrations.
+ * - Checks what the signed-in account has earned on load, after taps (debounced), on focus and every minute.
+ * - Each achievement shows once per account (kept in auth user metadata, so it holds across devices).
+ * - At most one card pops up per page; any others wait in a floating Dash bubble with a count.
+ * - Nothing pops up over a video that just started: it goes to the bubble instead.
+ */
+export default function Achievements() {
+  const pathname = usePathname() ?? '/';
+  const [user, setUser] = useState<User | null>(null);
+  const [queue, setQueue] = useState<Achievement[]>([]);
+  const [open, setOpen] = useState<Achievement | null>(null);
+  const seen = useRef<Set<string>>(new Set());
+  const poppedOnPage = useRef(false);
+  const lastPlay = useRef(0);
+  const checking = useRef(false);
+  const lastCheck = useRef(0);
+
+  const [preview, setPreview] = useState(false);
+  const quiet = QUIET.test(pathname) && !preview;
+
+  // Preview without earning anything: window.dispatchEvent(new CustomEvent('povgo:achievement-preview',
+  // { detail: { id: 'first-save' } })), or { detail: { bubble: 3 } } for the bubble with 3 waiting.
+  useEffect(() => {
+    const onPreview = (e: Event) => {
+      const d = (e as CustomEvent<{ id?: AchievementId; bubble?: number }>).detail ?? {};
+      setPreview(true);
+      if (d.bubble) { poppedOnPage.current = true; setOpen(null); setQueue(ACHIEVEMENTS.filter((a) => a.live).slice(0, d.bubble)); return; }
+      const a = ACHIEVEMENTS.find((x) => x.id === d.id);
+      if (a) setOpen(a);
+    };
+    window.addEventListener('povgo:achievement-preview', onPreview);
+    return () => window.removeEventListener('povgo:achievement-preview', onPreview);
+  }, []);
+
+  // Signed-in user.
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    const sb = getSupabase();
+    sb.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    const { data: sub } = sb.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // Load what this account has already seen.
+  useEffect(() => {
+    if (!user) { seen.current = new Set(); if (!preview) { setQueue([]); setOpen(null); } return; }
+    const fromMeta = Array.isArray(user.user_metadata?.[SEEN_KEY]) ? (user.user_metadata[SEEN_KEY] as string[]) : [];
+    seen.current = new Set([...fromMeta, ...readLocal(user.id)]);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const markSeen = useCallback(async (ids: string[]) => {
+    if (!user || !ids.length || preview) return;
+    ids.forEach((id) => seen.current.add(id));
+    const all = [...seen.current];
+    writeLocal(user.id, all);
+    try { await getSupabase().auth.updateUser({ data: { [SEEN_KEY]: all } }); } catch { /* kept locally anyway */ }
+  }, [user, preview]);
+
+  const check = useCallback(async () => {
+    if (!user || checking.current) return;
+    checking.current = true;
+    lastCheck.current = Date.now();
+    try {
+      const earned = await earnedFor(getSupabase(), user.id);
+      const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
+      setQueue((q) => {
+        const ids = new Set(q.map((a) => a.id));
+        return [...q, ...waiting.filter((a) => !ids.has(a.id))];
+      });
+    } finally {
+      checking.current = false;
+    }
+  }, [user]);
+
+  // When to check: sign-in, page change, focus, a minute's interval, and shortly after any tap
+  // (saving, following and making groups all start with a tap).
+  useEffect(() => {
+    if (!user) return;
+    check();
+    let tapTimer: ReturnType<typeof setTimeout> | undefined;
+    const onTap = () => {
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { if (Date.now() - lastCheck.current > 2500) check(); }, 1800);
+    };
+    const onFocus = () => { if (document.visibilityState === 'visible') check(); };
+    const onPlay = () => { lastPlay.current = Date.now(); };
+    const onCheck = () => check();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 60_000);
+    window.addEventListener('click', onTap, true);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('povgo:play', onPlay);
+    window.addEventListener('povgo:achievements-check', onCheck);
+    return () => {
+      clearTimeout(tapTimer); clearInterval(timer);
+      window.removeEventListener('click', onTap, true);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('povgo:play', onPlay);
+      window.removeEventListener('povgo:achievements-check', onCheck);
+    };
+  }, [user, check]);
+
+  // A new page gets one automatic pop-up again.
+  useEffect(() => { poppedOnPage.current = false; }, [pathname]);
+
+  const showNext = useCallback(() => {
+    const [next, ...rest] = queue;
+    if (!next) return;
+    setQueue(rest);
+    setOpen(next);
+    markSeen([next.id]);
+  }, [queue, markSeen]);
+
+  // Pop the first waiting card once per page, unless a video just started or the page is a quiet one.
+  useEffect(() => {
+    if (open || quiet || poppedOnPage.current || !queue.length) return;
+    if (Date.now() - lastPlay.current < WATCHING_MS) return;
+    poppedOnPage.current = true;
+    const t = setTimeout(showNext, 400);
+    return () => clearTimeout(t);
+  }, [queue, open, quiet, showNext]);
+
+  const close = useCallback(() => setOpen(null), []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, close]);
+
+  if ((!user && !preview) || quiet) return null;
+
+  return (
+    <>
+      <style>{`
+        @keyframes povgo-ach-pop { 0% { transform: scale(.6) translateY(24px); opacity: 0 } 60% { transform: scale(1.04) translateY(0); opacity: 1 } 100% { transform: scale(1) } }
+        @keyframes povgo-ach-fade { from { opacity: 0 } to { opacity: 1 } }
+        @keyframes povgo-ach-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+        @media (prefers-reduced-motion: reduce) { .povgo-ach-anim { animation: none !important } }
+      `}</style>
+
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label={`Achievement unlocked: ${open.title}`}
+          className="fixed inset-0 z-[1600] flex items-center justify-center bg-ink/55 p-4 povgo-ach-anim"
+          style={{ animation: 'povgo-ach-fade .2s ease-out' }} onClick={close}>
+          <div className="relative w-full max-w-[360px] povgo-ach-anim" style={{ animation: 'povgo-ach-pop .45s cubic-bezier(.2,.9,.3,1.2)' }}
+            onClick={(e) => e.stopPropagation()}>
+            {/* The card art already has the title, text and the "Nice!" button; tapping it closes. */}
+            <button type="button" onClick={close} className="block w-full overflow-hidden rounded-[28px] shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-sun">
+              <img src={achievementImage(open)} alt={`${open.title}. ${open.sub}`} width={720} height={720} className="block w-full h-auto" />
+            </button>
+            <button type="button" onClick={close} aria-label="Close"
+              className="absolute -top-3 -right-3 grid h-9 w-9 place-items-center rounded-full bg-white text-ink text-xl font-bold shadow-lg">×</button>
+          </div>
+        </div>
+      )}
+
+      {!open && queue.length > 0 && (
+        <div className="fixed right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[1300] flex items-end gap-2 povgo-ach-anim"
+          style={{ animation: 'povgo-ach-pop .45s cubic-bezier(.2,.9,.3,1.2)' }}>
+          <button type="button" onClick={showNext}
+            className="mb-3 rounded-2xl bg-white px-3 py-2 text-left text-[13px] font-extrabold leading-tight text-ink shadow-lg">
+            Psst… {queue.length === 1 ? 'you unlocked something!' : `you unlocked ${queue.length} things!`}
+          </button>
+          <button type="button" onClick={showNext} aria-label={`Open ${queue.length} new achievement${queue.length === 1 ? '' : 's'}`}
+            className="relative h-16 w-16 shrink-0 povgo-ach-anim" style={{ animation: 'povgo-ach-bob 2.4s ease-in-out infinite' }}>
+            <img src="/achievements/dash-hyped.webp" alt="" width={64} height={64}
+              className="h-16 w-16 rounded-full border-[3px] border-white bg-white object-cover shadow-xl" />
+            <span className="absolute -top-1 -right-1 grid h-6 min-w-6 place-items-center rounded-full bg-sun px-1 text-xs font-extrabold text-ink shadow">
+              {queue.length}
+            </span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
