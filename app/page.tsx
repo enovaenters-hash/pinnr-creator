@@ -86,12 +86,16 @@ export default function Home() {
       <div className="bg-frost">
       <div className="max-w-5xl mx-auto px-4 pb-10">
         {/* Hero: tagline, then the Phoenix map with the category chips under it */}
-        <header className="pt-8 sm:pt-12 pb-2">
-          <h1 className="font-display font-bold tracking-tight leading-[1.05] whitespace-nowrap text-[clamp(1.4rem,6.4vw,3.75rem)]">
+        <header className="pt-4 sm:pt-6 pb-2">
+          <h1 className="font-display font-bold tracking-tight leading-[1.05] whitespace-nowrap text-[clamp(1.7rem,7vw,2.75rem)]">
             Map It. Tap It. <span className="text-glacier">Live It.</span>
           </h1>
+          <p className="mt-1 sm:mt-2 text-[13px] sm:text-[17px] font-bold text-gray-600">
+            <span className="sm:hidden">Spots from TikTok creators. Tap a pin to watch.</span>
+            <span className="hidden sm:inline">Real spots from TikTok creators. Tap a pin, watch the video, get directions.</span>
+          </p>
 
-          <div className="mt-5">
+          <div className="mt-3 sm:mt-4">
             {/* Phoenix map with the category chips under it */}
             <FanMap home withList view={PHOENIX} />
           </div>
