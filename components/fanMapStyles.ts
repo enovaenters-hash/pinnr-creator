@@ -256,13 +256,14 @@ export const FAN_CSS = `
   #pub.page.home.withlist{height:auto}
   #pub.page.home.withlist .pagewrap{padding:0;max-width:none;height:auto}
   #pub.page.home.withlist .publist{display:flex;flex-direction:column;margin-top:16px}
+  /* Explore shows only the chips under the map: the search box, count and list stay in the page (the map script needs them) but hidden. */
+  #pub.page.home.withlist .publist .srch,#pub.page.home.withlist #pubCount,#pub.page.home.withlist #pubList,#pub.page.home.withlist .exside{display:none}
   #pub.page.home.withlist .pubchips-wrapper{order:-1;padding-bottom:6px}
   #pub.page.home.withlist .publist .srch{padding:4px 0 8px}
   #pub.page.home.withlist .exhero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   #pub.page.home.withlist .exside{min-width:0}
   #pub.page.home.withlist .pubmain{height:46vh;min-height:320px;max-height:520px}
   @media(min-width:1024px){
-    #pub.page.home.withlist .exhero{grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
     #pub.page.home.withlist .pubmain{height:min(64vh,580px);min-height:460px;max-height:none}
   }
   /* My Map (fan page): the same page layout, sitting inside the fan page's own container. */
