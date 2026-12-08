@@ -170,7 +170,7 @@ export default function AchievementTour() {
     top = below + 150 < vh - 70 ? below : Math.max(64, r.top - pad - 14 - 140);
     left = Math.min(Math.max(12, r.left + r.width / 2 - bw / 2), vw - bw - 12);
   } else {
-    top = vh - 230; left = (vw - bw) / 2;
+    top = vh - 320; left = (vw - bw) / 2;
   }
 
   return (

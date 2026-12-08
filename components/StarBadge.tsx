@@ -21,7 +21,7 @@ export default function StarBadge({ compact = false }: { compact?: boolean }) {
   if (!star) return null;
   const size = compact ? 20 : 24;
   return (
-    <span title="Certified Star" className="inline-flex shrink-0 mr-1">
+    <span title="Certified Star" data-tour="star-badge" className="inline-flex shrink-0 mr-1">
       <svg viewBox="0 0 48 48" width={size} height={size} role="img" aria-label="Certified Star" style={{ overflow: 'visible' }}>
         <path d={PIN_PATH} fill="#FFD23F" stroke="#13293A" strokeWidth={3} strokeLinejoin="round" />
         <path d={STAR_PATH} fill="#13293A" />

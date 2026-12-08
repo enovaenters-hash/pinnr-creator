@@ -200,6 +200,11 @@ export default function Achievements() {
 
   const close = useCallback(() => setOpen(null), []);
   // Let the Dash tour pause while a card is up, and start once the Welcome card is closed.
+  // Tell the Dash helper pill when the bubble is showing, so only one Dash sits in the corner.
+  const bubbleShown = !open && queue.length > 0;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('povgo:ach-bubble', { detail: { shown: bubbleShown } }));
+  }, [bubbleShown]);
   const lastOpen = useRef<AchievementId | null>(null);
   useEffect(() => {
     if (open) { lastOpen.current = open.id; window.dispatchEvent(new CustomEvent('povgo:achievement-modal', { detail: { open: true, id: open.id } })); }
