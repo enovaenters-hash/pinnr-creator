@@ -86,7 +86,7 @@ export const FAN_CSS = `
   .rslow{position:absolute;left:10px;right:10px;bottom:10px;z-index:5;background:rgba(0,0,0,.82);color:#ddd;font-size:12px;font-weight:650;border-radius:10px;padding:9px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:center}
   .rslow a{color:var(--accent-ink);font-weight:800;text-decoration:none;background:var(--accent);padding:5px 10px;border-radius:999px}
   .rslow button{background:none;border:0;color:#fff;font-weight:750;font-size:12px;text-decoration:underline}
-  .rmeta{background:rgba(0,0,0,.9);backdrop-filter:blur(4px);padding:13px 15px 15px;position:relative;flex:0 0 auto;max-height:65%;overflow-y:auto;transition:max-height .3s ease,padding .3s ease;border-top:1px solid rgba(255,255,255,.1)}
+  .rmeta{background:rgba(0,0,0,.9);backdrop-filter:blur(4px);padding:13px 15px max(15px,env(safe-area-inset-bottom));position:relative;flex:0 0 auto;max-height:65%;overflow-y:auto;transition:max-height .3s ease,padding .3s ease;border-top:1px solid rgba(255,255,255,.1)}
   .rmeta.collapsed{max-height:36px;padding:10px 15px;overflow:hidden;border-top:none}
   .rmeta h3{margin:0 0 4px;font-family:var(--display);font-size:19px;font-weight:600;letter-spacing:0;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
   .rmeta .toggle-arrow{font-size:14px;transition:transform .3s ease;display:inline-block;margin-left:8px}
@@ -99,15 +99,17 @@ export const FAN_CSS = `
   .rmeta h3 .tag-in-header{font-family:var(--font-nunito),sans-serif;font-size:10.5px;font-weight:800;color:#fff;border-radius:999px;padding:3px 9px;margin-left:8px;margin-right:auto;display:inline-block}
   .rvids{display:flex;gap:4px;flex-wrap:wrap}
   .rvids-grid{display:flex;flex-wrap:wrap;gap:4px}
-  .rvid-thumb{width:80px;height:34px;border:2px solid #d6e9f1;border-radius:10px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:9px;font-weight:800;color:#4a6574;transition:.2s;padding:2px;flex-direction:column}
+  .rvid-thumb{width:60px;height:26px;border:2px solid #d6e9f1;border-radius:8px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:9px;font-weight:800;color:#4a6574;transition:.2s;padding:1px;flex-direction:column}
   .rvid-thumb:hover{border-color:var(--bar);background:var(--bg)}
   .rvid-thumb.active{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
-  .rvid-num{font-size:16px;line-height:1.1;text-align:center;word-break:break-word}
+  .rvid-num{font-size:12px;line-height:1.1;text-align:center;word-break:break-word}
   .rbtns{display:flex;gap:8px}
   .rbtn{flex:1;text-align:center;padding:11px;border-radius:999px;font-family:inherit;font-size:13.5px;font-weight:900;text-decoration:none;cursor:pointer;border:0}
-  .rbtn.go{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 0 #f2c21a}
+  .rbtn.go{background:var(--accent);color:var(--accent-ink);box-shadow:0 1px 0 #f2c21a}
+  /* Directions and TikTok are half-size, sized to their label instead of stretching. */
+  .rbtn.go,.rbtn.tt{flex:0 0 auto;padding:5px 12px;font-size:11px}
   .rbtn.tt{background:#fff;color:var(--ink)}
-  .rbtn.sv{flex:0 0 auto;padding:11px 14px;background:rgba(255,255,255,.14);color:#fff}
+  .rbtn.sv{flex:0 0 auto;padding:5px 12px;font-size:11px;margin-left:auto;background:rgba(255,255,255,.14);color:#fff}
   .rbtn.sv.on{background:#fff;color:var(--ink)}
   .vcount{font-size:10px;font-weight:800;color:var(--glacier);background:var(--frost);border-radius:999px;padding:1px 5px;white-space:nowrap}
   .marker-pin{width:22px;height:22px;border-radius:50%;box-shadow:0 2px 4px rgba(0,0,0,.3)}
