@@ -68,6 +68,11 @@ h1, h2, h3 { font-family: var(--font-display); }
 @media (max-width: 760px) {
   body:has(.pubright.show) .explore-band { visibility: hidden; }
   body:has(.pubright.show) nav[aria-label="Main navigation"] { display: none; }
+  /* Swiping on the video (it is a TikTok frame) must not scroll the page behind it, and nothing on any page
+     (explore tiles, a creator's video grid, lists) may show over it: hide the whole page except the panel. */
+  html:has(.pubright.show), body:has(.pubright.show) { overflow: hidden; overscroll-behavior: none; }
+  body:has(.pubright.show) * { visibility: hidden; }
+  body:has(.pubright.show) .pubright, body:has(.pubright.show) .pubright * { visibility: visible; }
 }
 
 /* Opt out of browser auto-dark mode: the brand colors are the design. */
