@@ -213,7 +213,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       let combinedMode = true;
       let PUBSET: Place[] = [];
       const pubActive = new Set<string>();
-      let pubType = 'all'; // Explore: the floating Food / Fashion / Fun... filter on the map (separate from the Explore videos filter)
+      let pubType = 'all'; // Explore: the floating type filter on the map (only types that have creators) (separate from the Explore videos filter)
       // Search tab: how many cards the list shows. Starts at 15 and grows by 15 each time you scroll to the bottom.
       const SEARCH_STEP = 15;
       let searchLimit = SEARCH_STEP, searchSig = '';
@@ -817,7 +817,31 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         renderCreatorGroups();
       }
 
+      // The type pills only list types that at least one place on the map has, and the whole bar stays hidden
+      // until there are two or more of them (a filter with one choice is pointless). It fills in on its own
+      // as creators are added to Fashion, Travel, Events...
+      function syncTypePills() {
+        const bar = document.getElementById('pubTypes');
+        if (!bar) return;
+        const present = new Set<string>();
+        PUBSET.forEach((p) => p.types.forEach((t) => present.add(t)));
+        const show = present.size >= 2;
+        bar.style.display = show ? '' : 'none';
+        bar.querySelectorAll<HTMLElement>('.ptype').forEach((b) => {
+          const t = b.dataset.type ?? '';
+          b.style.display = t === 'all' || present.has(t) ? '' : 'none';
+        });
+        if (pubType !== 'all' && !present.has(pubType)) {
+          pubType = 'all';
+          bar.querySelectorAll<HTMLElement>('.ptype').forEach((b) => {
+            const on = b.dataset.type === 'all';
+            b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+          });
+        }
+      }
+
       function applyPubFilter(fit?: boolean) {
+        syncTypePills();
         let shown = 0, okCount = 0, listed = 0; const pts: [number, number][] = [];
         if (listy) {
           // A new search or category starts the list over at 15, back at the top.
@@ -956,7 +980,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
               <div className="exhero">
                 <div className="pubmain">
                   <div id="pubmap"><div className="pubload" id="pubLoading">Loading map…</div></div>
-                  <div className="ptypes" id="pubTypes" role="group" aria-label="Type of spot">
+                  <div className="ptypes" id="pubTypes" role="group" aria-label="Type of spot" style={{ display: "none" }}>
                     {TYPE_PILLS.map((t) => (
                       <button key={t.key} type="button" data-type={t.key} aria-pressed={t.key === 'all'} className={`ptype${t.key === 'all' ? ' on' : ''}`}>
                         {t.icon && <span aria-hidden="true">{t.icon}</span>}{t.label}
