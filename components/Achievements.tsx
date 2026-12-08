@@ -39,15 +39,17 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<Ac
   if (lists >= 1) got.add('curator');
 
   if (creator.data) {
-    const [pinned, featured, fanSaves, codes, refs] = await Promise.all([
+    const [pinned, featured, groups, fanSaves, codes, refs] = await Promise.all([
       count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null).gte('created_at', RESET_AT)),
       count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).eq('featured', true)),
+      count(sb.from('creator_groups').select('id', { count: 'exact', head: true }).eq('creator_id', uid).gte('created_at', RESET_AT)),
       sb.rpc('video_save_counts'),
       sb.from('referral_codes').select('code').eq('creator_id', uid),
       sb.rpc('referral_stats'),
     ]);
     if (pinned >= 1) got.add('on-the-map');
     if (featured >= 3) got.add('top-3-set');
+    if (groups >= 1) got.add('first-group');
     if (((fanSaves.data ?? []) as { saves: number }[]).some((r) => Number(r.saves) > 0)) got.add('first-fan-save');
     // Only the creator's own codes (plus codes they deleted, code = null); admins also get house-code rows.
     const mine = new Set(((codes.data ?? []) as { code: string }[]).map((c) => c.code));
@@ -134,10 +136,12 @@ export default function Achievements() {
       const mine = ACHIEVEMENTS.filter((a) => a.live && !a.bonus && (isCreator || a.side === 'fan'));
       const has = (id: AchievementId) => earned.has(id) || seen.current.has(id);
       const done = mine.filter((a) => has(a.id)).length;
-      // Fans who finish the whole fan set become a Certified Star.
-      if (!isCreator && done === mine.length) earned.add('certified-star');
-      // A Certified Star loses the progress bar and gets the star badge by their account button.
-      publishProgress({ done, total: mine.length, star: has('certified-star'), saves, creator: isCreator,
+      // Anyone who finishes the 5 fan achievements is a Certified Star (gold). Creators then go for Platinum.
+      const fanSet = ACHIEVEMENTS.filter((a) => a.live && !a.bonus && a.side === 'fan');
+      if (fanSet.every((a) => has(a.id))) earned.add('certified-star');
+      const platinum = isCreator && ACHIEVEMENTS.filter((a) => a.live && !a.bonus && a.side === 'creator').every((a) => has(a.id));
+      // Fans lose the progress bar at gold; creators at platinum. The pin by the account button shows the level.
+      publishProgress({ done, total: mine.length, star: has('certified-star'), platinum, saves, creator: isCreator,
         have: ACHIEVEMENTS.filter((a) => has(a.id)).map((a) => a.id) });
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
       setQueue((q) => {

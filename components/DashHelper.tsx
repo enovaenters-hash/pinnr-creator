@@ -5,24 +5,27 @@ import { usePathname } from 'next/navigation';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { getProgress, onProgress } from '@/lib/achievements';
 import { PIN_PATH } from '@/lib/brand';
+import { PlatinumPin } from '@/components/StarBadge';
 
 /**
  * Dash helper (helper option 1: mission pill → mission card), bottom right, for every signed-in
- * user working through their first 5 achievements. Creators then get Level 2: the creator missions.
+ * user working through their first 5 achievements (gold). Creators then get the 4 Platinum missions.
  *  - Condensed: a navy pill, "MISSION 3 OF 5 · Save 4 more spots". Tap to open.
  *  - Open: a navy card with how to do it, a 5-part bar and Show me (starts the spotlight tour).
  *  - All 5 done (Certified Star): a yellow card explains the gold star pin that now sits next to
  *    their account icon (and rings it), then "Got it" removes Dash from the bottom for good.
- * Creators who finish Level 2 get a "you finished every mission" card instead, then Dash retires.
+ * Creators: the gold card's button starts the Platinum missions; finishing them shows the platinum card
+ * (platinum pin, option #2), then Dash retires.
  * Hidden for signed-out visitors, while the video panel is open, while the
  * "you unlocked…" bubble is up, and while an achievement card is open.
  */
 
 type Step = 'first-save' | 'five-spots' | 'fan-club' | 'curator';
-type CreatorStep = 'on-the-map' | 'top-3-set' | 'first-fan-save' | 'recruiter';
+type CreatorStep = 'on-the-map' | 'top-3-set' | 'first-group' | 'recruiter';
 const STEPS: Step[] = ['first-save', 'five-spots', 'fan-club', 'curator'];
-const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-fan-save', 'recruiter'];
-const LEVEL2_INTRO = 'povgo_dash_level2_intro';
+// Platinum missions (creators, after gold).
+const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-group', 'recruiter'];
+const GOLD_SEEN = 'povgo_dash_gold_seen';
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
 const DONE_META = 'dash_helper_done';
 const DONE_LOCAL = 'povgo_dash_helper_done';
@@ -33,7 +36,7 @@ function mission(step: Step | CreatorStep, saves: number) {
   switch (step) {
     case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one.' };
     case 'top-3-set': return { title: 'Pick your Top 3', how: 'On your dashboard, tap the ★ on 3 videos to make them your top picks.' };
-    case 'first-fan-save': return { title: 'Get your first fan save', how: 'Tap Share on your dashboard and post your map link so fans can save your spots.' };
+    case 'first-group': return { title: 'Create your first Group', how: 'On your dashboard, type a name under Groups (like "Best tacos") and tap + Add group. Fans see it on your page.' };
     case 'recruiter': return { title: 'Bring in your first referral', how: 'Make a referral code on your dashboard, tap Copy link and share it. When someone signs up with it, you’ve got it.' };
     case 'first-save': return { title: 'Save your first spot', how: 'Tap any pin to open a spot, then tap ♡ Save and pick a group.' };
     case 'five-spots': return { title: `Save ${more} more spot${more === 1 ? '' : 's'}`, how: `Keep saving spots you'd actually go to. ${more} to go for 5 Spots!` };
@@ -66,6 +69,7 @@ export default function DashHelper() {
   const [num2, setNum2] = useState(1);
   const [done2, setDone2] = useState(0);
   const [intro, setIntro] = useState(false);
+  const [goldSeen, setGoldSeen] = useState(false);
   const [star, setStar] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [modal, setModal] = useState(false);
@@ -79,6 +83,7 @@ export default function DashHelper() {
     const apply = (u: { id: string; user_metadata?: Record<string, unknown> } | null | undefined) => {
       setUid(u?.id ?? null);
       setRetired(!u || Boolean(u.user_metadata?.[DONE_META]) || readLocal(u.id));
+      try { setGoldSeen(Boolean(u && JSON.parse(localStorage.getItem(GOLD_SEEN) ?? '{}')[u.id])); } catch { setGoldSeen(false); }
     };
     sb.auth.getSession().then(({ data }) => apply(data.session?.user));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => apply(s?.user));
@@ -121,19 +126,20 @@ export default function DashHelper() {
   }, []);
 
   const levelOneDone = step === null;
-  const onLevel2 = creator && levelOneDone && level2 !== null;
-  const finished = creator ? levelOneDone && level2 === null : star || levelOneDone;
+  // Which card shows: fans get gold and Dash retires; creators get gold, then the Platinum missions, then platinum.
+  const card: 'gold' | 'platinum' | null =
+    !creator ? (star || levelOneDone ? 'gold' : null)
+    : levelOneDone && level2 === null ? 'platinum'
+    : levelOneDone && !goldSeen ? 'gold'
+    : null;
+  const onLevel2 = creator && levelOneDone && goldSeen && level2 !== null;
   const visible = Boolean(uid) && ready && !retired && !modal && !bubble && !panel && !QUIET.test(pathname);
-  const showFinish = visible && finished && !creator;
+  const showFinish = visible && card !== null;
 
-  // First time a creator reaches Level 2, open the card once to announce it.
-  useEffect(() => {
-    if (!onLevel2 || !uid) return;
-    try {
-      const m = JSON.parse(localStorage.getItem(LEVEL2_INTRO) ?? '{}');
-      if (!m[uid]) { setIntro(true); setExpanded(true); m[uid] = true; localStorage.setItem(LEVEL2_INTRO, JSON.stringify(m)); }
-    } catch { /* private mode */ }
-  }, [onLevel2, uid]);
+  const startPlatinum = () => {
+    if (uid) { try { const m = JSON.parse(localStorage.getItem(GOLD_SEEN) ?? '{}'); m[uid] = true; localStorage.setItem(GOLD_SEEN, JSON.stringify(m)); } catch { /* private mode */ } }
+    setGoldSeen(true); setIntro(true); setExpanded(true);
+  };
 
   // Ring the gold star pin by the account icon while the "you did it" card is up.
   useEffect(() => {
@@ -167,7 +173,8 @@ export default function DashHelper() {
     `}</style>
   );
 
-  if (finished) {
+  if (card) {
+    const plat = card === 'platinum';
     return (
       <>
         {styles}
@@ -176,31 +183,39 @@ export default function DashHelper() {
             style={{ top: badge.top - 7, left: badge.left - 7, width: badge.width + 14, height: badge.height + 14,
               animation: 'povgo-helper-ring 1.3s ease-out infinite', boxShadow: '0 0 0 2px #13293A' }} />
         )}
-        <div role="dialog" aria-label="You're a Certified Star" className={`${wrap} rounded-[20px] bg-sun p-3.5 text-ink shadow-[0_8px_24px_rgba(19,41,58,.35)] povgo-helper-anim`} style={anim}>
+        <div role="dialog" aria-label={plat ? "You're a Platinum Creator" : "You're a Certified Star"}
+          className={`${wrap} rounded-[20px] p-3.5 text-ink shadow-[0_8px_24px_rgba(19,41,58,.35)] povgo-helper-anim ${plat ? '' : 'bg-sun'}`}
+          style={{ ...anim, ...(plat ? { background: 'linear-gradient(135deg,#FBFBFA 0%,#E3E6E9 45%,#F4F5F6 55%,#C9CED3 100%)' } : {}) }}>
           <div className="flex items-center gap-2.5">
             <Face ring="#13293A" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-extrabold tracking-wide">{creator ? 'LEVEL 1 + LEVEL 2 DONE' : 'ALL 5 MISSIONS DONE'}</p>
-              <p className="text-[15px] font-black leading-tight">{creator ? 'You finished every mission!' : <>You&apos;re a Certified Star!</>}</p>
+              <p className="text-[10px] font-extrabold tracking-wide">{plat ? 'ALL PLATINUM MISSIONS DONE' : 'ALL 5 MISSIONS DONE · GOLD'}</p>
+              <p className="text-[15px] font-black leading-tight">{plat ? <>You&apos;re a Platinum Creator!</> : <>You&apos;re a Certified Star!</>}</p>
             </div>
           </div>
-          {creator ? (
-            <p className="mt-2.5 rounded-2xl bg-white/70 px-3 py-2 text-[12.5px] font-bold leading-snug">Your map is live, your Top 3 is set, fans are saving your spots and your referrals are working.</p>
-          ) : (
           <div className="mt-2.5 flex items-center gap-2.5 rounded-2xl bg-white/70 px-3 py-2">
-            <svg viewBox="0 0 48 48" width={30} height={30} aria-hidden="true" className="shrink-0" style={{ overflow: 'visible' }}>
-              <path d={PIN_PATH} fill="#FFD23F" stroke="#13293A" strokeWidth={3} strokeLinejoin="round" />
-              <path d={STAR_PATH} fill="#13293A" />
-            </svg>
+            {plat ? <PlatinumPin size={30} id="pv-plat-card" /> : (
+              <svg viewBox="0 0 48 48" width={30} height={30} aria-hidden="true" className="shrink-0" style={{ overflow: 'visible' }}>
+                <path d={PIN_PATH} fill="#FFD23F" stroke="#13293A" strokeWidth={3} strokeLinejoin="round" />
+                <path d={STAR_PATH} fill="#13293A" />
+              </svg>
+            )}
             <p className="text-[12.5px] font-bold leading-snug">
-              Your gold star pin now lives next to your account icon{badge ? ', up top' : ''}. It shows you finished every fan achievement.
+              {plat
+                ? <>Your gold star pin just went platinum. It lives next to your account icon{badge ? ', up top,' : ''} so everyone can see it.</>
+                : <>Your gold star pin now lives next to your account icon{badge ? ', up top' : ''}. It shows you finished every fan achievement.</>}
             </p>
           </div>
+          {creator && !plat ? (
+            <p className="mt-2 text-[12px] font-semibold leading-snug text-ink/75">You&apos;re a creator, so there&apos;s one more level: 4 Platinum missions to turn your pin platinum.</p>
+          ) : (
+            <p className="mt-2 text-[12px] font-semibold leading-snug text-ink/75">My work here is done, so I&apos;ll get out of your way. Happy exploring!</p>
           )}
-          <p className="mt-2 text-[12px] font-semibold leading-snug text-ink/75">My work here is done, so I&apos;ll get out of your way. Happy exploring!</p>
           <div className="mt-2.5 flex justify-end">
-            <button type="button" onClick={retire}
-              className="rounded-full bg-ink px-4 py-1.5 text-[13px] font-extrabold text-white shadow-[0_2px_0_#0B1A26]">Got it</button>
+            <button type="button" onClick={creator && !plat ? startPlatinum : retire}
+              className="rounded-full bg-ink px-4 py-1.5 text-[13px] font-extrabold text-white shadow-[0_2px_0_#0B1A26]">
+              {creator && !plat ? 'Start Platinum missions' : 'Got it'}
+            </button>
           </div>
         </div>
       </>
@@ -210,7 +225,7 @@ export default function DashHelper() {
   const cur: Step | CreatorStep | null = onLevel2 ? level2 : step;
   if (!cur) return null;
   const m = mission(cur, saves);
-  const label = onLevel2 ? `LEVEL 2 · MISSION ${num2} OF 4` : `MISSION ${num} OF 5`;
+  const label = onLevel2 ? `PLATINUM · MISSION ${num2} OF 4` : `MISSION ${num} OF 5`;
   const segs = onLevel2 ? 4 : 5;
   const filled = onLevel2 ? done2 : done;
   const showMe = () => {
@@ -241,7 +256,7 @@ export default function DashHelper() {
       {styles}
       <div role="dialog" aria-label={label} className={`${wrap} rounded-[20px] bg-ink p-3.5 text-white shadow-[0_8px_24px_rgba(19,41,58,.4)] povgo-helper-anim`} style={anim}>
         {intro && (
-          <p className="mb-2.5 rounded-xl bg-sun px-3 py-1.5 text-[12px] font-extrabold leading-snug text-ink">Level 1 done! Level 2 unlocked: your creator missions.</p>
+          <p className="mb-2.5 rounded-xl bg-sun px-3 py-1.5 text-[12px] font-extrabold leading-snug text-ink">Platinum missions unlocked! Finish all 4 to turn your pin platinum.</p>
         )}
         <div className="flex items-center gap-2.5">
           <Face ring="#FFD23F" />

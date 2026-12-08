@@ -4,7 +4,7 @@
 
 export type AchievementId =
   | 'welcome' | 'first-save' | 'five-spots' | 'fan-club' | 'curator' | 'connector'
-  | 'on-the-map' | 'top-3-set' | 'first-fan-save' | 'recruiter' | 'top-pick' | 'certified-star';
+  | 'on-the-map' | 'top-3-set' | 'first-group' | 'first-fan-save' | 'recruiter' | 'top-pick' | 'certified-star';
 
 export interface Achievement {
   id: AchievementId;
@@ -27,13 +27,16 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'five-spots', title: '5 Spots!', sub: "You're officially locked in!!", side: 'fan', live: true },
   { id: 'fan-club', title: 'Fan Club', sub: 'You followed your first creator!', side: 'fan', live: true },
   { id: 'curator', title: 'Curator', sub: 'Your first group is saved!!', side: 'fan', live: true },
-  // Fans (non-creators) who finish every fan achievement. Dot presents it. Earns the star badge by their account button.
+  // Everyone (fans and creators) who finishes the 5 fan achievements: gold. Dot presents it. Earns the gold star pin by their account button.
+  // Creators then start the Platinum missions (on-the-map, top-3-set, first-group, recruiter); finishing those swaps the pin for platinum.
   { id: 'certified-star', title: 'Certified Star', sub: "You're Officially a Certified Star", side: 'fan', live: true, mascot: 'dot', bonus: true },
   // Only creators have referral codes today, so a fan can't refer anyone yet. Turn on when fans get codes.
   { id: 'connector', title: 'Connector', sub: 'Your referral brought a new friend!!', side: 'fan', live: false },
   { id: 'on-the-map', title: 'On the Map', sub: "You're live! Fans can find you now.", side: 'creator', live: true },
   { id: 'top-3-set', title: 'Top 3 Set!', sub: 'Your page is looking fire!', side: 'creator', live: true },
-  { id: 'first-fan-save', title: 'First Fan Save', sub: 'Someone saved your spot!', side: 'creator', live: true },
+  { id: 'first-group', title: 'First Group', sub: 'Your first group is live!!', side: 'creator', live: true },
+  // Taken out of the Platinum missions (owner, Dec 8).
+  { id: 'first-fan-save', title: 'First Fan Save', sub: 'Someone saved your spot!', side: 'creator', live: false },
   { id: 'recruiter', title: 'Recruiter', sub: "Your first referral, let's gooo", side: 'creator', live: true },
   // POVGo's weekly Top Pick isn't stored anywhere yet. Turn on once it is.
   { id: 'top-pick', title: 'Top Pick', sub: 'You made Top Pick this week.', side: 'creator', live: false },
@@ -74,6 +77,8 @@ export type AchievementProgress = {
   saves?: number;
   /** Has a creator profile (gets the Level 2 creator missions in the Dash helper). */
   creator?: boolean;
+  /** A creator who finished the Platinum missions (platinum pin, no bar). */
+  platinum?: boolean;
 } | null;
 
 let lastProgress: AchievementProgress = null;

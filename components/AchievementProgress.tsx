@@ -16,8 +16,8 @@ export default function AchievementProgress({ compact = false }: { compact?: boo
     return onProgress(() => setP(getProgress()));
   }, []);
 
-  // Certified Stars are done: the star badge by their account button replaces the bar.
-  if (!p || p.total === 0 || p.star) return null;
+  // Done: fans at gold (Certified Star), creators at platinum. The pin by their account button replaces the bar.
+  if (!p || p.total === 0 || (p.creator ? p.platinum : p.star)) return null;
   const done = Math.min(p.done, p.total);
   const pct = (done / p.total) * 100;
 
