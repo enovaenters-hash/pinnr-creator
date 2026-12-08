@@ -63,3 +63,9 @@ h1, h2, h3 { font-family: var(--font-display); }
 .card { background: #fff; border-radius: 1.25rem; box-shadow: 0 6px 20px rgba(19, 41, 58, .07); }
 
 .leaflet-popup-content-wrapper { border-radius: 16px; }
+
+/* While a video is open full screen on a phone, nothing from the page behind (the colour bands, the bottom tab bar) may show through or sit on top of it. */
+@media (max-width: 760px) {
+  body:has(.pubright.show) .explore-band { visibility: hidden; }
+  body:has(.pubright.show) nav[aria-label="Main navigation"] { display: none; }
+}

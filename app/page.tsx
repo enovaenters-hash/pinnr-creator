@@ -105,7 +105,7 @@ export default function Home() {
       </div>
 
       {/* POVGo Featured: the 3 featured slots, always on one line */}
-      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-white">
+      <div className="explore-band relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-white">
       <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <section id="explore" className="scroll-mt-4">
           <div className="flex items-baseline justify-between mb-3">
@@ -125,7 +125,7 @@ export default function Home() {
       </div>
       </div>
 
-      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-glacier">
+      <div className="explore-band relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-glacier">
       <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <section>
           <div className="flex items-baseline justify-between mb-3">
@@ -155,13 +155,13 @@ export default function Home() {
       </div>
       </div>
 
-      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-frost">
+      <div className="explore-band relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-frost">
       <div className="max-w-5xl mx-auto px-4 pt-10 pb-[68px] sm:pb-20">
         <ExploreVideos videos={mapVideos} />
       </div>
       </div>
 
-      <div className="relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-ink">
+      <div className="explore-band relative -mt-7 sm:-mt-10 rounded-t-[28px] sm:rounded-t-[40px] bg-ink">
         <div className="max-w-5xl mx-auto px-4 pt-12 pb-28">
           <footer className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[#bcd0dc]">
             <Link href="/signup" className="hover:text-white">Become a creator</Link>
