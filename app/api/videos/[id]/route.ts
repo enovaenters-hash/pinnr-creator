@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/supabase';
 import { geocode, sleep, type GeoResult } from '@/lib/geocode';
 import { geocodeCandidates } from '@/lib/location';
-import { CATEGORIES } from '@/lib/types';
+import { CATEGORIES, CONTENT_TYPES } from '@/lib/types';
 
 const MAX_FEATURED = 3;
 
@@ -11,6 +11,7 @@ type Patch = {
   category?: string | null;
   address?: string | null;
   discount_code?: string | null;
+  content_type?: string | null;
   featured?: boolean;
   hidden?: boolean;
 };
@@ -41,6 +42,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if ('place_name' in body) update.place_name = clean(body.place_name, 120);
   if ('discount_code' in body) update.discount_code = clean(body.discount_code, 40);
   if ('hidden' in body) update.hidden = Boolean(body.hidden);
+  // Type tag (Food / Fashion / Travel / Events / Other); empty clears it back to the creator's profile types.
+  if ('content_type' in body) {
+    const t = clean(body.content_type, 20)?.toLowerCase() ?? null;
+    update.content_type = t && CONTENT_TYPES.some((x) => x.key === t) ? t : null;
+  }
   if ('category' in body) {
     const c = clean(body.category, 40)?.toLowerCase() ?? null;
     update.category = c && (CATEGORIES as readonly string[]).includes(c) ? c : null;
