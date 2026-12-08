@@ -338,4 +338,25 @@ export const FAN_CSS = `
   .lchip:focus-visible,.rbtn.ls:focus-visible{outline:3px solid #fff;outline-offset:2px}
   .rl-form{display:flex;gap:6px;margin-top:8px}
   .rl-form input{flex:1;min-width:0;font-family:inherit;font-size:14px;padding:8px 12px;border:0;border-radius:999px;outline:none;background:#fff;color:var(--ink)}
+  /* ───── Video panel: "Glacier Night" colors + one-row text actions ───── */
+  .pubright{background:#0b2233}
+  .rmeta{background:#0b2233;backdrop-filter:none;border-top:1px solid #2a5169;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 18px)}
+  .rmeta.collapsed{padding:10px 18px}
+  .rmeta .raddr,.rmeta .rby{color:#9fb9c9}
+  .rvid-thumb{background:#12344a;border-color:#1f5576;color:#bfe6f7}
+  .rvid-thumb:hover{background:#17435f;border-color:#2FA9E0}
+  .rvid-thumb.active{background:#2FA9E0;border-color:#2FA9E0;color:#06202f}
+  /* Directions | TikTok | Save | Group: plain text actions, 48px tap height, thin dividers. Bottom padding above keeps them clear of phone nav bars. */
+  .rmeta .rbtns{gap:0;align-items:stretch;margin:0 -4px}
+  .rmeta .rbtns .rbtn{flex:1 1 auto;min-height:48px;padding:0 8px;margin:0;border-radius:0;background:none;box-shadow:none;color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative;white-space:nowrap}
+  .rmeta .rbtns .rbtn.go{color:#2FA9E0}
+  .rmeta .rbtns .rbtn+.rbtn::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:1px;background:#2a5169}
+  .rmeta .rbtns .rbtn.sv.on,.rmeta .rbtns .rbtn.ls.open{background:none;color:#2FA9E0}
+  .rmeta .rbtns .rbtn:focus-visible{outline:3px solid #2FA9E0;outline-offset:-3px;border-radius:10px}
+  .rbtn svg{flex:0 0 auto}
+  @media(max-width:760px){
+    #pub.page .clipnav{right:18px}
+    #pub.page .mback{right:64px}
+    .clipbtn{width:36px;height:36px}
+  }
 `;
