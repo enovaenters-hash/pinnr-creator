@@ -50,6 +50,15 @@ export interface Video {
   featured: boolean;
   hidden: boolean;
   created_at: string;
+  /** Which kind of video this is (food, fashion, travel, events, other). Only present once video-content-type.sql has run; empty = use the creator's types. */
+  content_type?: string | null;
+}
+
+/** A video's type(s): its own tag when the creator set one, otherwise the creator's profile types. */
+export function videoTypes(v: { content_type?: string | null; creators?: { content_types?: string[] | null; content_type?: string | null } | null } | null | undefined): string[] {
+  const own = v?.content_type;
+  if (own && CONTENT_TYPES.some((t) => t.key === own)) return [own];
+  return creatorTypes(v?.creators);
 }
 
 export const CATEGORIES = [
