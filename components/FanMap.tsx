@@ -6,7 +6,7 @@ import type * as Leaflet from 'leaflet';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { categoryColor, videoTypes } from '@/lib/types';
 import { FAN_CSS } from './fanMapStyles';
-import { pinSvg, ICE, SUN, INK } from '@/lib/brand';
+import { pinSvg, ICE, SUN, INK, PIN_PATH, PLAY_PATH } from '@/lib/brand';
 import Logo from '@/components/Logo';
 import NavLinks from '@/components/NavLinks';
 import SiteNav from '@/components/SiteNav';
@@ -200,6 +200,13 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       if (disposed) return;
 
       const { places: ALL, creators: CREATORS } = groupPlaces((data ?? []) as unknown as Row[]);
+      // Each creator's most recent spot gets a gold pin, on their own map and on the main map.
+      const LATEST = new Set<Place>();
+      {
+        const best: Record<string, Place> = {};
+        for (const p of ALL) if (p.newest && (!best[p.creator] || p.newest > best[p.creator].newest)) best[p.creator] = p;
+        Object.values(best).forEach((p) => LATEST.add(p));
+      }
       const params = new URLSearchParams(window.location.search);
       const focusId = params.get('focus');
       const want = (params.get('creator') ?? initialCreator ?? '').replace(/^@/, '').toLowerCase();
@@ -406,21 +413,32 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       }
 
       // POVGo Play Pin markers: ice blue, and sunny yellow for the place being watched.
-      function pin(count: number, selected = false, color = ICE) {
-        const size = selected ? 38 : 30;
+      function pin(count: number, selected = false, color = ICE, gold = false) {
+        const size = selected ? 38 : gold ? 34 : 30;
         const badge = count > 1 ? `<span class="marker-badge">${count}</span>` : '';
         return L.divIcon({
           className: '', iconSize: [size, size], iconAnchor: [size / 2, size - 1], popupAnchor: [0, -size],
-          html: `<div style="position:relative;width:${size}px;height:${size}px">${pinSvg(size, selected ? SUN : color)}${badge}</div>`,
+          html: `<div style="position:relative;width:${size}px;height:${size}px"${gold ? ' title="Newest spot"' : ''}>${gold ? goldPinSvg(size) : pinSvg(size, selected ? SUN : color)}${badge}</div>`,
         });
       }
+      /** Gold pin: metallic gold, navy outline, white play mark and a little sparkle. */
+      function goldPinSvg(size: number) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" style="display:block;overflow:visible;filter:drop-shadow(0 2px 4px rgba(19,41,58,.45))" aria-hidden="true">`
+          + '<defs><linearGradient id="povgo-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE9A0"/><stop offset=".35" stop-color="#E8A800"/><stop offset=".7" stop-color="#B97E00"/><stop offset="1" stop-color="#8F5F00"/></linearGradient></defs>'
+          + `<path d="${PIN_PATH}" fill="url(#povgo-gold)" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`
+          + '<path d="M14 12 Q18 6 25 5" fill="none" stroke="#FFF6D0" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>'
+          + `<path d="${PLAY_PATH}" fill="#ffffff"/>`
+          + '<path d="M41 1l1.4 3.6 3.6 1.4-3.6 1.4L41 11l-1.4-3.6L36 6l3.6-1.4Z" fill="#ffffff" stroke="#D99A00" stroke-width=".8"/></svg>';
+      }
+      const iconFor = (p: Place, selected = false) => pin(p.videos.length, selected, colorOf(p), !mine && LATEST.has(p));
+      const zFor = (p: Place) => (!mine && LATEST.has(p) ? 500 : 0);
       let litMarker = -1;
       function lightMarker(i: number) {
         if (litMarker >= 0 && pubMarkers[litMarker]) {
-          pubMarkers[litMarker].setIcon(pin(PUBSET[litMarker].videos.length, false, colorOf(PUBSET[litMarker]))).setZIndexOffset(0);
+          pubMarkers[litMarker].setIcon(iconFor(PUBSET[litMarker])).setZIndexOffset(zFor(PUBSET[litMarker]));
         }
         litMarker = i;
-        if (i >= 0 && pubMarkers[i]) pubMarkers[i].setIcon(pin(PUBSET[i].videos.length, true, colorOf(PUBSET[i]))).setZIndexOffset(1000);
+        if (i >= 0 && pubMarkers[i]) pubMarkers[i].setIcon(iconFor(PUBSET[i], true)).setZIndexOffset(1000);
       }
 
       // On the home page the video panel floats over the right of the map, so aim the pin at the visible part.
@@ -457,7 +475,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         });
         pubMarkers.forEach((m) => pubmap!.removeLayer(m)); pubMarkers = []; litMarker = -1;
         PUBSET.forEach((p, i) => {
-          const m = L.marker([p.lat, p.lon], { icon: pin(p.videos.length, false, colorOf(p)) }).addTo(pubmap!);
+          const m = L.marker([p.lat, p.lon], { icon: iconFor(p), zIndexOffset: zFor(p) }).addTo(pubmap!);
           m.on('click', () => selectPub(i)); pubMarkers[i] = m;
         });
         $('pubRight').innerHTML = PUBSET.length
