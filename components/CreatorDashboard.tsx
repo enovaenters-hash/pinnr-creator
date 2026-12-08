@@ -381,6 +381,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
                     <p className="text-xs text-gray-500 mt-1 line-clamp-2">{v.caption}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
                       {v.category && <span className="px-2 py-0.5 rounded-full text-white" style={{ background: categoryColor(v.category) }}>#{v.category}</span>}
+                      {v.content_type && <span className="px-2 py-0.5 rounded-full bg-ink text-white font-bold">{CONTENT_TYPES.find((t) => t.key === v.content_type)?.label ?? v.content_type}</span>}
                       {v.discount_code && <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">Code: {v.discount_code}</span>}
                       <span title="Fans who saved this video" className="px-2 py-0.5 rounded-full bg-frost text-glacier font-bold">♥ {saves[v.id] ?? 0} saved</span>
                       {v.hidden && <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Hidden</span>}

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import PosterTile from '@/components/PosterTile';
 import type { PublicVideo } from '@/components/PublicMap';
-import { CONTENT_TYPES, creatorTypes } from '@/lib/types';
+import { CONTENT_TYPES, videoTypes } from '@/lib/types';
 
 export type HomeVideo = PublicVideo;
 
@@ -18,7 +18,7 @@ export function newestFirst(videos: HomeVideo[], limit = 12): HomeVideo[] {
 export default function ExploreVideos({ videos }: { videos: HomeVideo[] | null }) {
   const [cat, setCat] = useState<string>('all');
   const shown = useMemo(
-    () => newestFirst((videos ?? []).filter((v) => cat === 'all' || creatorTypes(v.creators).includes(cat))),
+    () => newestFirst((videos ?? []).filter((v) => cat === 'all' || videoTypes(v).includes(cat))),
     [videos, cat],
   );
 
@@ -50,7 +50,7 @@ export default function ExploreVideos({ videos }: { videos: HomeVideo[] | null }
         <p className="text-sm text-gray-500">No {cat === 'all' ? '' : `${cat} `}videos yet.</p>
       )}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        {shown.map((v) => <PosterTile key={v.id} video={v} type={cat === 'all' ? creatorTypes(v.creators)[0] : cat} />)}
+        {shown.map((v) => <PosterTile key={v.id} video={v} type={cat === 'all' ? videoTypes(v)[0] : cat} />)}
       </div>
 
       <div className="mt-5 flex justify-center">

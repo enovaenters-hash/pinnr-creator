@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CATEGORIES, type Video } from '@/lib/types';
+import { CATEGORIES, CONTENT_TYPES, type Video } from '@/lib/types';
 
 /** Edit place name, category, address, discount code and visibility. Used by creators and admins. */
 export default function VideoEditForm({ video, onSave, onCancel }: {
@@ -14,6 +14,9 @@ export default function VideoEditForm({ video, onSave, onCancel }: {
   const [address, setAddress] = useState(video.address ?? '');
   const [discount, setDiscount] = useState(video.discount_code ?? '');
   const [hidden, setHidden] = useState(video.hidden);
+  // The type tag only exists once video-content-type.sql has run (the column then comes back, even if empty).
+  const hasTypeTag = 'content_type' in video;
+  const [ctype, setCtype] = useState(video.content_type ?? '');
   const [saving, setSaving] = useState(false);
   const field = 'w-full px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 
@@ -22,7 +25,7 @@ export default function VideoEditForm({ video, onSave, onCancel }: {
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
-        await onSave({ place_name: placeName, category: category || null, address, discount_code: discount, hidden });
+        await onSave({ place_name: placeName, category: category || null, address, discount_code: discount, hidden, ...(hasTypeTag ? { content_type: ctype || null } : {}) });
         setSaving(false);
       }}>
       <label className="text-xs text-gray-600">Place name
@@ -34,6 +37,14 @@ export default function VideoEditForm({ video, onSave, onCancel }: {
           {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
+      {hasTypeTag && (
+        <label className="text-xs text-gray-600">Type <span className="text-gray-400">(shows under Food / Fashion / Travel / Events)</span>
+          <select className={field} value={ctype} onChange={(e) => setCtype(e.target.value)}>
+            <option value="">Same as my profile</option>
+            {CONTENT_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        </label>
+      )}
       <label className="text-xs text-gray-600 sm:col-span-2">Address
         <input className={field} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="7 Carmine St, New York, NY" />
       </label>

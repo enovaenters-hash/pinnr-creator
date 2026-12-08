@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
-import { categoryColor } from '@/lib/types';
+import { categoryColor, videoTypes } from '@/lib/types';
 import { FAN_CSS } from './fanMapStyles';
 import { pinSvg, ICE, SUN, INK } from '@/lib/brand';
 import Logo from '@/components/Logo';
@@ -20,12 +20,15 @@ import SiteNav from '@/components/SiteNav';
 type Row = {
   id: string; tiktok_id: string; posted_at: string | null; place_name: string | null; category: string | null;
   address: string | null; lat: number; lng: number; discount_code: string | null; featured: boolean; cover_url: string | null;
-  creator_id: string; creators: { tiktok_username: string; display_name: string | null; avatar_url: string | null } | null;
+  creator_id: string; content_type?: string | null;
+  creators: { tiktok_username: string; display_name: string | null; avatar_url: string | null; content_type?: string | null; content_types?: string[] | null } | null;
 };
 type Vid = { id: string; date: string; dbId: string; code: string | null; cover: string | null };
 type Place = {
   name: string; cuisine: string; city: string; addr: string; lat: number; lon: number;
   videos: Vid[]; creator: string; creatorName: string; accent: string; featured: boolean; newest: string;
+  /** Food / Fashion / Travel / Events / Other: every type any of this place's videos is tagged with. */
+  types: string[];
   /** My-map only: the group this place is drawn in, and every group it belongs to. */
   gk?: string; gks?: string[];
 };
@@ -39,6 +42,17 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // Creator dots in the All Spots view.
 const ACCENTS = ['#1c7fb0', '#f2a900', '#e8513b', '#7a5af8', '#13a877', '#d9468f', '#0e9fb5', '#6b8e23'];
 const HOME_PIN = pinSvg(22, '#ffffff', ICE, '#000000');
+/** Which of the newer database columns the live Supabase has (index into the field lists in the map loader). */
+let rowFieldLevel = 0;
+/** Map filter pills on Explore: All + the creator content types, in the same order as Explore videos. */
+const TYPE_PILLS = [
+  { key: 'all', label: 'All', icon: '' },
+  { key: 'food', label: 'Food', icon: '🍔' },
+  { key: 'fashion', label: 'Fashion', icon: '👗' },
+  { key: 'travel', label: 'Travel', icon: '✈️' },
+  { key: 'events', label: 'Events', icon: '🎟️' },
+  { key: 'other', label: 'Other', icon: '✨' },
+] as const;
 
 function cityOf(addr: string): string {
   const parts = addr.split(',').map((s) => s.trim()).filter(Boolean);
@@ -65,10 +79,11 @@ function groupPlaces(rows: Row[]): { places: Place[]; creators: CreatorInfo[] } 
       byKey[key] = {
         name: r.place_name || r.address || 'Spot', cuisine: r.category || 'other', city: cityOf(r.address ?? ''),
         addr: r.address ?? '', lat: r.lat, lon: r.lng, videos: [], creator: handle,
-        creatorName: creatorMap[handle].name, accent: creatorMap[handle].accent, featured: false, newest: r.posted_at ?? '',
+        creatorName: creatorMap[handle].name, accent: creatorMap[handle].accent, featured: false, newest: r.posted_at ?? '', types: [],
       };
     }
     const p = byKey[key];
+    for (const t of videoTypes(r)) if (!p.types.includes(t)) p.types.push(t);
     p.videos.push(vid);
     p.featured ||= r.featured;
   }
@@ -115,7 +130,22 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
 
     (async () => {
       const L = (await import('leaflet')).default;
-      const ROW_FIELDS = 'id, tiktok_id, posted_at, place_name, category, address, lat, lng, discount_code, featured, cover_url, creator_id, creators!inner(tiktok_username, display_name, avatar_url)';
+      const ROW_BASE = 'id, tiktok_id, posted_at, place_name, category, address, lat, lng, discount_code, featured, cover_url, creator_id';
+      // Newest columns first. content_type (per-video tag) and content_types (creator profile) only exist once their SQL has run,
+      // so fall back to the older field lists rather than lose the map; the level that worked is remembered.
+      const FIELD_SETS = [
+        `${ROW_BASE}, content_type, creators!inner(tiktok_username, display_name, avatar_url, content_type, content_types)`,
+        `${ROW_BASE}, creators!inner(tiktok_username, display_name, avatar_url, content_type, content_types)`,
+        `${ROW_BASE}, creators!inner(tiktok_username, display_name, avatar_url, content_type)`,
+        `${ROW_BASE}, creators!inner(tiktok_username, display_name, avatar_url)`,
+      ];
+      const fetchRows = async (build: (fields: string) => PromiseLike<{ data: unknown; error: unknown }>): Promise<unknown[] | null> => {
+        for (let i = rowFieldLevel; i < FIELD_SETS.length; i++) {
+          const res = await build(FIELD_SETS[i]);
+          if (!res.error) { rowFieldLevel = i; return res.data as unknown[] | null; }
+        }
+        return null;
+      };
       type MineList = { id: string; name: string; ids: Set<string> };
       let data: unknown[] | null = null;
       const LISTS: MineList[] = [];
@@ -139,16 +169,14 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           const want = new Set<string>(ids);
           LISTS.forEach((l) => l.ids.forEach((i) => want.add(i)));
           if (want.size) {
-            const res = await sb.from('videos').select(ROW_FIELDS).in('id', [...want]).eq('hidden', false).eq('creators.hidden', false).not('lat', 'is', null)
-              .order('posted_at', { ascending: false }).limit(3000);
-            data = res.data;
+            data = await fetchRows((f) => sb.from('videos').select(f).in('id', [...want]).eq('hidden', false).eq('creators.hidden', false).not('lat', 'is', null)
+              .order('posted_at', { ascending: false }).limit(3000));
           }
         }
       } else {
-        const res = await getSupabase().from('videos').select(ROW_FIELDS)
+        data = await fetchRows((f) => getSupabase().from('videos').select(f)
           .eq('hidden', false).eq('creators.hidden', false).not('lat', 'is', null)
-          .order('posted_at', { ascending: false }).limit(5000);
-        data = res.data;
+          .order('posted_at', { ascending: false }).limit(5000));
       }
       if (disposed) return;
 
@@ -185,6 +213,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       let combinedMode = true;
       let PUBSET: Place[] = [];
       const pubActive = new Set<string>();
+      let pubType = 'all'; // Explore: the floating Food / Fashion / Fun... filter on the map (separate from the Explore videos filter)
       // Search tab: how many cards the list shows. Starts at 15 and grows by 15 each time you scroll to the bottom.
       const SEARCH_STEP = 15;
       let searchLimit = SEARCH_STEP, searchSig = '';
@@ -712,6 +741,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       function visiblePub(i: number) {
         const p = PUBSET[i];
         if (groupOn && !groupIdx.has(i)) return false;
+        if (pubType !== 'all' && !p.types.includes(pubType)) return false;
         if (pubActive.size && !pubActive.has(p.cuisine)) return false;
         if (pubQuery) {
           const hay = `${p.name} ${p.city} ${p.addr} ${p.cuisine} ${p.creator} ${p.creatorName}`.toLowerCase();
@@ -791,7 +821,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         let shown = 0, okCount = 0, listed = 0; const pts: [number, number][] = [];
         if (listy) {
           // A new search or category starts the list over at 15, back at the top.
-          const sig = `${pubQuery}|${[...pubActive].sort().join(',')}|${groupOn}`;
+          const sig = `${pubQuery}|${[...pubActive].sort().join(',')}|${groupOn}|${pubType}`;
           if (sig !== searchSig) { searchSig = sig; searchLimit = SEARCH_STEP; $('pubList').scrollTop = 0; }
         }
         PUBSET.forEach((p, i) => {
@@ -832,8 +862,25 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       const sheetHandle = document.getElementById('sheetHandle'), srchToggle = document.getElementById('srchToggle');
       if (sheetHandle) sheetHandle.onclick = () => $('pubLeft').classList.toggle('expanded');
       if (srchToggle) srchToggle.onclick = () => $('pubLeft').classList.toggle('expanded');
+      // Explore: the pills floating on the map. They only change the map (and its place list), never the Explore videos grid.
+      const typesEl = document.getElementById('pubTypes');
+      const showType = (t: string) => {
+        pubType = t;
+        typesEl?.querySelectorAll<HTMLElement>('.ptype').forEach((b) => {
+          const on = b.dataset.type === t;
+          b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+          if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+        });
+      };
+      if (typesEl) typesEl.onclick = (e) => {
+        const b = (e.target as Element).closest('.ptype') as HTMLElement | null;
+        if (!b?.dataset.type) return;
+        showType(b.dataset.type);
+        applyPubFilter();
+      };
       $('clearBtn').onclick = () => {
         pubActive.clear();
+        showType('all');
         if (groupOn) setGroup('');
         document.querySelectorAll('#pubChips .pchip').forEach((chip) => { chip.classList.remove('on'); (chip as HTMLElement).style.background = ''; });
         applyPubFilter();
@@ -909,6 +956,13 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
               <div className="exhero">
                 <div className="pubmain">
                   <div id="pubmap"><div className="pubload" id="pubLoading">Loading map…</div></div>
+                  <div className="ptypes" id="pubTypes" role="group" aria-label="Type of spot">
+                    {TYPE_PILLS.map((t) => (
+                      <button key={t.key} type="button" data-type={t.key} aria-pressed={t.key === 'all'} className={`ptype${t.key === 'all' ? ' on' : ''}`}>
+                        {t.icon && <span aria-hidden="true">{t.icon}</span>}{t.label}
+                      </button>
+                    ))}
+                  </div>
                   <aside className="pubright" id="pubRight" />
                 </div>
                 <div className="exside">{children}</div>

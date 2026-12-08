@@ -359,4 +359,12 @@ export const FAN_CSS = `
     #pub.page .mback{right:64px}
     .clipbtn{width:36px;height:36px}
   }
+  /* ───── Explore map: floating type pills (All / Food / Fashion / Travel / Events / Other) ───── */
+  .ptypes{position:absolute;top:10px;left:58px;right:10px;z-index:850;display:flex;gap:4px;padding:3px;max-width:max-content;background:rgba(255,255,255,.96);border-radius:999px;box-shadow:0 2px 10px rgba(19,41,58,.28);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .ptypes::-webkit-scrollbar{display:none}
+  .ptype{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:12px;font-weight:800;padding:7px 11px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .ptype.on{background:var(--ink);color:#fff}
+  .ptype:focus-visible{outline:3px solid var(--bar);outline-offset:1px}
+  /* While a video is open on a phone it covers the whole screen, so the pills go away with the map. */
+  @media(max-width:760px){.ptypes{top:8px;left:54px;right:8px}}
 `;
