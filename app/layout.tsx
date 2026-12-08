@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import PromoPopup from "@/components/PromoPopup";
@@ -15,6 +15,9 @@ export const metadata: Metadata = {
   title: "POVGo",
   description: "See the POV. Then go. Every spot your favorite creators post about, on one map.",
 };
+
+// The site has its own colors; tell browsers not to auto-darken it (Samsung Internet / Chrome "dark mode for websites" turned the yellow brown).
+export const viewport: Viewport = { colorScheme: "only light" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

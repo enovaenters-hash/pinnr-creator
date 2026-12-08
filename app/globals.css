@@ -69,3 +69,6 @@ h1, h2, h3 { font-family: var(--font-display); }
   body:has(.pubright.show) .explore-band { visibility: hidden; }
   body:has(.pubright.show) nav[aria-label="Main navigation"] { display: none; }
 }
+
+/* Opt out of browser auto-dark mode: the brand colors are the design. */
+html { color-scheme: only light; }
