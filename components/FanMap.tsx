@@ -372,6 +372,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           lpBusy = false;
           if (error || !row) return;
           LISTS.push({ id: row.id as string, name: row.name as string, ids: new Set() });
+        window.dispatchEvent(new Event('povgo:achievements-check'));
           gMode = 'idle';
           const url = new URL(window.location.href); url.searchParams.set('list', row.id as string); window.history.replaceState(null, '', url);
           openMine(row.id as string); changed();
@@ -627,6 +628,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           : await supabase.from('saved_videos').insert({ user_id: userId, video_id: dbId });
         if (error) { if (was) savedSet.add(dbId); else savedSet.delete(dbId); paint(); }
         else {
+          window.dispatchEvent(new Event('povgo:achievements-check')); // achievements: count this save now
           if (was) {
             // Unsaving removes it from every group too.
             const lids = LISTS.filter((l) => l.ids.has(dbId)).map((l) => l.id);
@@ -671,6 +673,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         const { error } = await getSupabase().from('saved_videos').insert({ user_id: userId, video_id: dbId });
         if (error) return false;
         savedSet.add(dbId); if (mine) SAVED_IDS.add(dbId);
+        window.dispatchEvent(new Event('povgo:achievements-check'));
         const sv = $('pubRight').querySelector(`.rbtn.sv[data-id="${dbId}"]`) as HTMLElement | null;
         if (sv) { sv.classList.add('on'); sv.setAttribute('aria-pressed', 'true'); sv.textContent = '♥ Saved'; }
         return true;
@@ -699,6 +702,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         listBusy = false;
         if (error || !row) return;
         LISTS.push({ id: row.id as string, name: row.name as string, ids: new Set() });
+        window.dispatchEvent(new Event('povgo:achievements-check'));
         listNew = false;
         await toggleListItem(dbId, row.id as string);
       }

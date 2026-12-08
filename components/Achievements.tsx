@@ -78,6 +78,7 @@ export default function Achievements() {
   const lastPlay = useRef(0);
   const checking = useRef(false);
   const lastCheck = useRef(0);
+  const recheck = useRef(false);
 
   const [preview, setPreview] = useState(false);
   const quiet = QUIET.test(pathname) && !preview;
@@ -123,7 +124,9 @@ export default function Achievements() {
   }, [user, preview]);
 
   const check = useCallback(async () => {
-    if (!user || checking.current) return;
+    if (!user) return;
+    // A check is already running: run once more right after it, so a save made meanwhile still counts.
+    if (checking.current) { recheck.current = true; return; }
     checking.current = true;
     lastCheck.current = Date.now();
     try {
@@ -150,6 +153,7 @@ export default function Achievements() {
       });
     } finally {
       checking.current = false;
+      if (recheck.current) { recheck.current = false; setTimeout(() => check(), 0); }
     }
   }, [user, markSeen]);
 
@@ -161,7 +165,8 @@ export default function Achievements() {
     let tapTimer: ReturnType<typeof setTimeout> | undefined;
     const onTap = () => {
       clearTimeout(tapTimer);
-      tapTimer = setTimeout(() => { if (Date.now() - lastCheck.current > 2500) check(); }, 1800);
+      // Always re-check after the last tap settles (a save then a quick group pick both count).
+      tapTimer = setTimeout(() => check(), 1500);
     };
     const onFocus = () => { if (document.visibilityState === 'visible') check(); };
     const onPlay = () => { lastPlay.current = Date.now(); };

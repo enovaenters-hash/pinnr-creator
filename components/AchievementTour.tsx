@@ -30,19 +30,24 @@ const writeStatus = (uid: string, s: Status) => {
 
 type Candidate = { sel: string; text: string; nearestCenter?: boolean };
 const PIN = '.leaflet-marker-icon';
+/** The group picker, only while the open spot isn't saved yet (it stays open after you pick a group). */
+const UNSAVED_PICKER = '#pubRight:has(.rbtn.sv:not(.on)) .rlists:not([hidden])';
 const OPEN_SPOT = 'Tap any pin to open a spot and see the POV.';
 
 function candidates(step: Step, saves: number): Candidate[] {
   const more = Math.max(1, 5 - saves);
   switch (step) {
     case 'first-save': return [
-      { sel: '#pubRight .rlists:not([hidden])', text: 'Pick a group for it (or make one, like "Date night"). That saves it to your map.' },
+      { sel: UNSAVED_PICKER, text: 'Pick a group for it (or make one, like "Date night"). That saves it to your map.' },
       { sel: '#pubRight .rbtn.sv:not(.on)', text: 'Tap ♡ Save to put this spot on your map!' },
       { sel: PIN, text: OPEN_SPOT, nearestCenter: true },
     ];
     case 'five-spots': return [
-      { sel: '#pubRight .rlists:not([hidden])', text: 'Pick a group and it’s saved!' },
+      { sel: UNSAVED_PICKER, text: 'Pick a group and it’s saved!' },
       { sel: '#pubRight .rbtn.sv:not(.on)', text: `Save ${more} more spot${more === 1 ? '' : 's'} to hit 5 Spots! Tap ♡ Save.` },
+      // This one's saved: point at the next video instead of the picker that's still open.
+      { sel: '#pubRight .clipbtn[aria-label^="Next"]', text: `Saved! Tap ▼ for the next spot. ${more} more to go!` },
+      { sel: '#pubRight.show .mback', text: `Saved! Head back to the map for your next spot. ${more} more to go!` },
       { sel: PIN, text: `Find another spot you'd go to. ${more} more to go!`, nearestCenter: true },
     ];
     case 'fan-club': return [
@@ -109,6 +114,7 @@ export default function AchievementTour() {
     const onModal = (e: Event) => {
       const d = (e as CustomEvent<{ open: boolean; id: string }>).detail;
       setModalOpen(d.open);
+      if (!d.open) window.dispatchEvent(new Event('povgo:achievements-check'));
       if (!d.open && d.id === 'welcome' && uid && readStatus(uid) === null) setStat('active');
     };
     window.addEventListener('povgo:tour-start', onStart);
