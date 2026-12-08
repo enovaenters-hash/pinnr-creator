@@ -137,7 +137,7 @@ export default function Achievements() {
       // Fans who finish the whole fan set become a Certified Star.
       if (!isCreator && done === mine.length) earned.add('certified-star');
       // A Certified Star loses the progress bar and gets the star badge by their account button.
-      publishProgress({ done, total: mine.length, star: has('certified-star'), saves,
+      publishProgress({ done, total: mine.length, star: has('certified-star'), saves, creator: isCreator,
         have: ACHIEVEMENTS.filter((a) => has(a.id)).map((a) => a.id) });
       const waiting = ACHIEVEMENTS.filter((a) => a.live && earned.has(a.id) && !seen.current.has(a.id));
       setQueue((q) => {

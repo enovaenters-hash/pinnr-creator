@@ -72,6 +72,8 @@ export type AchievementProgress = {
   have?: string[];
   /** Spots saved since the reset (for "Save N more"). */
   saves?: number;
+  /** Has a creator profile (gets the Level 2 creator missions in the Dash helper). */
+  creator?: boolean;
 } | null;
 
 let lastProgress: AchievementProgress = null;

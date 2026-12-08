@@ -7,26 +7,34 @@ import { getProgress, onProgress } from '@/lib/achievements';
 import { PIN_PATH } from '@/lib/brand';
 
 /**
- * Dash helper (helper option 1: mission pill → mission card), bottom right, for fans working
- * through their first 5 achievements.
+ * Dash helper (helper option 1: mission pill → mission card), bottom right, for every signed-in
+ * user working through their first 5 achievements. Creators then get Level 2: the creator missions.
  *  - Condensed: a navy pill, "MISSION 3 OF 5 · Save 4 more spots". Tap to open.
  *  - Open: a navy card with how to do it, a 5-part bar and Show me (starts the spotlight tour).
  *  - All 5 done (Certified Star): a yellow card explains the gold star pin that now sits next to
  *    their account icon (and rings it), then "Got it" removes Dash from the bottom for good.
- * Hidden for creators, signed-out visitors, while the video panel is open, while the
+ * Creators who finish Level 2 get a "you finished every mission" card instead, then Dash retires.
+ * Hidden for signed-out visitors, while the video panel is open, while the
  * "you unlocked…" bubble is up, and while an achievement card is open.
  */
 
 type Step = 'first-save' | 'five-spots' | 'fan-club' | 'curator';
+type CreatorStep = 'on-the-map' | 'top-3-set' | 'first-fan-save' | 'recruiter';
 const STEPS: Step[] = ['first-save', 'five-spots', 'fan-club', 'curator'];
+const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-fan-save', 'recruiter'];
+const LEVEL2_INTRO = 'povgo_dash_level2_intro';
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
 const DONE_META = 'dash_helper_done';
 const DONE_LOCAL = 'povgo_dash_helper_done';
 const STAR_PATH = 'M24 8.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L24 23.3l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9Z';
 
-function mission(step: Step, saves: number) {
+function mission(step: Step | CreatorStep, saves: number) {
   const more = Math.max(1, 5 - saves);
   switch (step) {
+    case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one.' };
+    case 'top-3-set': return { title: 'Pick your Top 3', how: 'On your dashboard, tap the ★ on 3 videos to make them your top picks.' };
+    case 'first-fan-save': return { title: 'Get your first fan save', how: 'Tap Share on your dashboard and post your map link so fans can save your spots.' };
+    case 'recruiter': return { title: 'Bring in your first referral', how: 'Make a referral code on your dashboard, tap Copy link and share it. When someone signs up with it, you’ve got it.' };
     case 'first-save': return { title: 'Save your first spot', how: 'Tap any pin to open a spot, then tap ♡ Save and pick a group.' };
     case 'five-spots': return { title: `Save ${more} more spot${more === 1 ? '' : 's'}`, how: `Keep saving spots you'd actually go to. ${more} to go for 5 Spots!` };
     case 'fan-club': return { title: 'Follow a creator you like', how: 'Open any spot, tap the creator’s name, then + Follow.' };
@@ -52,7 +60,12 @@ export default function DashHelper() {
   const [num, setNum] = useState(2);
   const [done, setDone] = useState(0);
   const [saves, setSaves] = useState(0);
-  const [fan, setFan] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [creator, setCreator] = useState(false);
+  const [level2, setLevel2] = useState<CreatorStep | null>(null);
+  const [num2, setNum2] = useState(1);
+  const [done2, setDone2] = useState(0);
+  const [intro, setIntro] = useState(false);
   const [star, setStar] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [modal, setModal] = useState(false);
@@ -75,10 +88,15 @@ export default function DashHelper() {
   useEffect(() => {
     const apply = () => {
       const p = getProgress();
-      if (!p?.have) { setFan(false); return; }
-      setFan(p.total === 5);
+      if (!p?.have) { setReady(false); return; }
+      setReady(true);
+      setCreator(Boolean(p.creator));
+      const left2 = LEVEL2.filter((s) => !p.have!.includes(s));
+      setLevel2(left2[0] ?? null);
+      setNum2(1 + LEVEL2.length - left2.length);
+      setDone2(LEVEL2.length - left2.length);
       setStar(Boolean(p.star));
-      setDone(p.done);
+      setDone(Math.min(5, 1 + STEPS.filter((s) => p.have!.includes(s)).length));
       setSaves(p.saves ?? 0);
       const left = STEPS.filter((s) => !p.have!.includes(s));
       setStep(left[0] ?? null);
@@ -102,9 +120,20 @@ export default function DashHelper() {
     return () => clearInterval(t);
   }, []);
 
-  const finished = star || (fan && step === null);
-  const visible = Boolean(uid) && fan && !retired && !modal && !bubble && !panel && !QUIET.test(pathname);
-  const showFinish = visible && finished;
+  const levelOneDone = step === null;
+  const onLevel2 = creator && levelOneDone && level2 !== null;
+  const finished = creator ? levelOneDone && level2 === null : star || levelOneDone;
+  const visible = Boolean(uid) && ready && !retired && !modal && !bubble && !panel && !QUIET.test(pathname);
+  const showFinish = visible && finished && !creator;
+
+  // First time a creator reaches Level 2, open the card once to announce it.
+  useEffect(() => {
+    if (!onLevel2 || !uid) return;
+    try {
+      const m = JSON.parse(localStorage.getItem(LEVEL2_INTRO) ?? '{}');
+      if (!m[uid]) { setIntro(true); setExpanded(true); m[uid] = true; localStorage.setItem(LEVEL2_INTRO, JSON.stringify(m)); }
+    } catch { /* private mode */ }
+  }, [onLevel2, uid]);
 
   // Ring the gold star pin by the account icon while the "you did it" card is up.
   useEffect(() => {
@@ -151,10 +180,13 @@ export default function DashHelper() {
           <div className="flex items-center gap-2.5">
             <Face ring="#13293A" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-extrabold tracking-wide">ALL 5 MISSIONS DONE</p>
-              <p className="text-[15px] font-black leading-tight">You&apos;re a Certified Star!</p>
+              <p className="text-[10px] font-extrabold tracking-wide">{creator ? 'LEVEL 1 + LEVEL 2 DONE' : 'ALL 5 MISSIONS DONE'}</p>
+              <p className="text-[15px] font-black leading-tight">{creator ? 'You finished every mission!' : <>You&apos;re a Certified Star!</>}</p>
             </div>
           </div>
+          {creator ? (
+            <p className="mt-2.5 rounded-2xl bg-white/70 px-3 py-2 text-[12.5px] font-bold leading-snug">Your map is live, your Top 3 is set, fans are saving your spots and your referrals are working.</p>
+          ) : (
           <div className="mt-2.5 flex items-center gap-2.5 rounded-2xl bg-white/70 px-3 py-2">
             <svg viewBox="0 0 48 48" width={30} height={30} aria-hidden="true" className="shrink-0" style={{ overflow: 'visible' }}>
               <path d={PIN_PATH} fill="#FFD23F" stroke="#13293A" strokeWidth={3} strokeLinejoin="round" />
@@ -164,6 +196,7 @@ export default function DashHelper() {
               Your gold star pin now lives next to your account icon{badge ? ', up top' : ''}. It shows you finished every fan achievement.
             </p>
           </div>
+          )}
           <p className="mt-2 text-[12px] font-semibold leading-snug text-ink/75">My work here is done, so I&apos;ll get out of your way. Happy exploring!</p>
           <div className="mt-2.5 flex justify-end">
             <button type="button" onClick={retire}
@@ -174,18 +207,27 @@ export default function DashHelper() {
     );
   }
 
-  if (!step) return null;
-  const m = mission(step, saves);
+  const cur: Step | CreatorStep | null = onLevel2 ? level2 : step;
+  if (!cur) return null;
+  const m = mission(cur, saves);
+  const label = onLevel2 ? `LEVEL 2 · MISSION ${num2} OF 4` : `MISSION ${num} OF 5`;
+  const segs = onLevel2 ? 4 : 5;
+  const filled = onLevel2 ? done2 : done;
+  const showMe = () => {
+    setExpanded(false); setIntro(false);
+    if (!onLevel2) { window.dispatchEvent(new Event('povgo:tour-start')); return; }
+    if (!pathname.startsWith('/dashboard')) window.location.href = '/dashboard';
+  };
 
   if (!expanded) {
     return (
       <>
         {styles}
-        <button type="button" onClick={() => setExpanded(true)} aria-expanded="false" aria-label={`Mission ${num} of 5: ${m.title}. Tap for help.`}
+        <button type="button" onClick={() => setExpanded(true)} aria-expanded="false" aria-label={`${label}: ${m.title}. Tap for help.`}
           className={`${wrap} flex items-center gap-2.5 rounded-full bg-ink py-1 pl-1 pr-3.5 text-left shadow-[0_6px_16px_rgba(19,41,58,.35)] povgo-helper-anim`} style={anim}>
           <Face ring="#FFD23F" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-extrabold tracking-wide text-sun">MISSION {num} OF 5</span>
+            <span className="block text-[10px] font-extrabold tracking-wide text-sun">{label}</span>
             <span className="block truncate text-[13px] font-extrabold leading-tight text-white">{m.title}</span>
           </span>
           <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" fill="none" stroke="#fff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
@@ -197,26 +239,29 @@ export default function DashHelper() {
   return (
     <>
       {styles}
-      <div role="dialog" aria-label={`Mission ${num} of 5`} className={`${wrap} rounded-[20px] bg-ink p-3.5 text-white shadow-[0_8px_24px_rgba(19,41,58,.4)] povgo-helper-anim`} style={anim}>
+      <div role="dialog" aria-label={label} className={`${wrap} rounded-[20px] bg-ink p-3.5 text-white shadow-[0_8px_24px_rgba(19,41,58,.4)] povgo-helper-anim`} style={anim}>
+        {intro && (
+          <p className="mb-2.5 rounded-xl bg-sun px-3 py-1.5 text-[12px] font-extrabold leading-snug text-ink">Level 1 done! Level 2 unlocked: your creator missions.</p>
+        )}
         <div className="flex items-center gap-2.5">
           <Face ring="#FFD23F" />
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-extrabold tracking-wide text-sun">MISSION {num} OF 5</p>
+            <p className="text-[10px] font-extrabold tracking-wide text-sun">{label}</p>
             <p className="text-[15px] font-black leading-tight">{m.title}</p>
           </div>
-          <button type="button" onClick={() => setExpanded(false)} aria-label="Close"
+          <button type="button" onClick={() => { setExpanded(false); setIntro(false); }} aria-label="Close"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/10">
             <svg viewBox="0 0 24 24" width={14} height={14} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
         <p className="mt-2 text-[12.5px] font-semibold leading-snug text-white/80">{m.how}</p>
-        <div className="mt-3 flex gap-1" aria-label={`${done} of 5 done`}>
-          {Array.from({ length: 5 }, (_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < done ? 'bg-sun' : 'bg-white/20'}`} />
+        <div className="mt-3 flex gap-1" aria-label={`${filled} of ${segs} done`}>
+          {Array.from({ length: segs }, (_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < filled ? 'bg-sun' : 'bg-white/20'}`} />
           ))}
         </div>
         <div className="mt-3 flex justify-end">
-          <button type="button" onClick={() => { setExpanded(false); window.dispatchEvent(new Event('povgo:tour-start')); }}
+          <button type="button" onClick={showMe}
             className="rounded-full bg-sun px-4 py-1.5 text-[13px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">Show me</button>
         </div>
       </div>
