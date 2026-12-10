@@ -449,6 +449,13 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           const pt = pubmap.project([lat, lon], 14); pt.x += 170;
           target = pubmap.unproject(pt, 14);
         }
+        // Phone: the spot sheet covers the bottom of the screen, so aim the pin at the part of the map still showing.
+        const sh = document.getElementById('pubSheet');
+        if (sh?.classList.contains('show') && !sh.classList.contains('full') && window.innerWidth <= 760) {
+          const mr = $('pubmap').getBoundingClientRect();
+          const covered = Math.max(0, Math.min(mr.height / 2, mr.bottom - sh.getBoundingClientRect().top));
+          if (covered > 0) { const pt = pubmap.project(target as Leaflet.LatLngExpression, 14); pt.y += covered / 2; target = pubmap.unproject(pt, 14); }
+        }
         pubmap.flyTo(target, 14, { duration: 0.5 });
       }
 
@@ -456,6 +463,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         if (!pubmap) {
           pubmap = L.map('pubmap', { zoomControl: true, scrollWheelZoom: false });
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 19 }).addTo(pubmap);
+          pubmap.on('click', () => { if (sheetSpot && isPhone()) closeSheet(); });
         }
         pubActive.clear(); pubQuery = ''; pubSel = -1; pubVidP = null;
         ($('pubSearch') as HTMLInputElement).value = '';
@@ -482,6 +490,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           ? `<div class="empty"><div class="big">👈</div>Pick a place from the list — or a pin on the map — to watch its video right here.</div>`
           : `<div class="empty"><div class="big">📍</div>${mine ? 'Nothing here yet. Follow a creator or save a video and it will show up on this map.' : 'No spots on the map yet.'}</div>`;
         $('pubRight').classList.remove('show'); $('pubLeft').classList.remove('expanded');
+        closeSheet();
         renderPubList();
         setTimeout(() => { pubmap!.invalidateSize(); applyPubFilter(true); }, 60);
       }
@@ -492,6 +501,16 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         $('pubList').querySelectorAll('.pcard').forEach((x) => x.classList.toggle('on', Number((x as HTMLElement).dataset.i) === i));
         if (!pageMode) $('pubList').querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest' });
         pubVidP = p;
+        sheetSpot = null;
+        // Phone, and several videos at this spot: browse them in the sheet first. One video (or a deep link to a
+        // specific video) goes straight to the player, like before.
+        if (isPhone() && !dbId && spotVidCount(p) > 1) {
+          $('pubRight').classList.remove('show');
+          openSheet(p);
+          if (pageMode && fromList) document.querySelector('#pub .pubmain')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        closeSheet(false);
         buildCreatorVideoList(p.creator);
         let g = allCreatorLocations.findIndex((loc) => loc === p);
         if (dbId) { const k = allCreatorVids.findIndex((v) => v.dbId === dbId); if (k >= 0) g = k; }
@@ -509,6 +528,135 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         PUBSET.forEach((place) => {
           if (place.creator === creator) place.videos.forEach((vid) => { allCreatorVids.push(vid); allCreatorLocations.push(place); });
         });
+      }
+
+      // ── Phone: a spot with several videos opens a bottom sheet (peek / full) before the full-screen player ──
+      // A "spot" is every place at the same address, so several creators who filmed the same venue share one sheet.
+      type SpotVid = { v: Vid; p: Place };
+      const isPhone = () => window.innerWidth <= 760;
+      const addrKey = (a: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const spotKeyOf = (p: Place) => addrKey(p.addr) || `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+      const spotPlaces = (p: Place) => { const k = spotKeyOf(p); return PUBSET.filter((q) => q === p || spotKeyOf(q) === k); };
+      const spotVidCount = (p: Place) => spotPlaces(p).reduce((n, q) => n + q.videos.length, 0);
+      let sheetSpot: { lead: Place; places: Place[]; vids: SpotVid[] } | null = null; // set while a sheet is open (also while its player is up)
+      let sheetFull = false;
+      let sheetTab = 'all'; // 'all' or a creator handle
+      let sheetCtl: HTMLElement | null = null;
+      const shDate = (v: Vid) => formatDate(v.date);
+      const sheetVids = () => (!sheetSpot ? [] : sheetTab === 'all' ? sheetSpot.vids : sheetSpot.vids.filter((x) => x.p.creator === sheetTab));
+      const creatorAvatar = (h: string) => {
+        const c = CREATORS.find((x) => x.handle === h);
+        return c?.avatar ? `<img src="${esc(c.avatar)}" referrerpolicy="no-referrer" alt="" onerror="this.remove()">` : esc(h.charAt(0).toUpperCase());
+      };
+      function ensureSheet(): HTMLElement {
+        let el = document.getElementById('pubSheet');
+        if (el) return el;
+        el = document.createElement('aside'); el.id = 'pubSheet'; el.className = 'pubsheet';
+        el.setAttribute('aria-label', 'Videos at this spot');
+        document.body.appendChild(el); sheetCtl = el;
+        el.onclick = (e) => {
+          const t = (e.target as HTMLElement).closest('[data-sh]') as HTMLElement | null;
+          if (!t) return;
+          const a = t.dataset.sh;
+          if (a === 'play' && t.dataset.id) openPlayerFromSheet(t.dataset.id);
+          else if (a === 'tab') { sheetTab = t.dataset.tab || 'all'; renderSheet(); }
+          else if (a === 'toggle') setSheetFull(!sheetFull);
+          else if (a === 'close') closeSheet();
+        };
+        // Drag the handle or header: up = full list, down = back to peek, down again = close. A plain tap toggles.
+        let drag: { y: number; id: number; done: boolean } | null = null;
+        el.addEventListener('pointerdown', (e) => {
+          const tg = e.target as HTMLElement;
+          drag = tg.closest('.shhandle,.shhead') && !tg.closest('button') ? { y: e.clientY, id: e.pointerId, done: false } : null;
+        });
+        const verdict = (dy: number) => { if (dy < 0) setSheetFull(true); else if (sheetFull) setSheetFull(false); else closeSheet(); };
+        el.addEventListener('pointermove', (e) => {
+          const d = drag; if (!d || d.done || d.id !== e.pointerId) return;
+          const dy = e.clientY - d.y;
+          if (Math.abs(dy) >= 36) { d.done = true; verdict(dy); }
+        });
+        el.addEventListener('pointercancel', () => { drag = null; });
+        el.addEventListener('pointerup', (e) => {
+          const d = drag; drag = null;
+          if (!d || d.done || d.id !== e.pointerId) return;
+          const dy = e.clientY - d.y;
+          if (Math.abs(dy) < 8) setSheetFull(!sheetFull); else if (Math.abs(dy) >= 24) verdict(dy);
+        });
+        return el;
+      }
+      function renderSheet() {
+        if (!sheetSpot) return;
+        const el = ensureSheet();
+        const { lead, vids } = sheetSpot;
+        const handles = [...new Set(vids.map((x) => x.p.creator))];
+        const multi = handles.length > 1;
+        const shown = sheetVids();
+        const watched = curVid && vids.some((x) => x.v.dbId === curVid!.dbId) ? curVid.dbId : '';
+        const newest = vids[0] ? shDate(vids[0].v) : '';
+        const sub = multi ? `${vids.length} videos · ${handles.length} creators · newest ${newest}` : `${vids.length} videos · @${esc(handles[0])} · newest ${newest}`;
+        // A cover. In the strip it is its own button; in a list row (already a button) it is only a picture.
+        const thumb = (x: SpotVid, inRow = false) => {
+          const img = x.v.cover ? `<img src="${esc(x.v.cover)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">` : '';
+          const inner = `${img}<span class="pl">▶</span>${inRow ? '' : `<span class="dt">${esc(shDate(x.v))}</span>`}`;
+          return inRow
+            ? `<span class="shth">${inner}</span>`
+            : `<button type="button" class="shth${x.v.dbId === watched ? ' on' : ''}" data-sh="play" data-id="${esc(x.v.dbId)}" aria-label="Watch the ${esc(shDate(x.v))} video by @${esc(x.p.creator)}">${inner}</button>`;
+        };
+        const tabs = multi ? `<div class="shtabs" role="tablist" aria-label="Creators at this spot">
+            <button type="button" role="tab" class="shtab all${sheetTab === 'all' ? ' on' : ''}" data-sh="tab" data-tab="all" aria-selected="${sheetTab === 'all'}">All ${vids.length}</button>
+            ${handles.map((h) => `<button type="button" role="tab" class="shtab${sheetTab === h ? ' on' : ''}" data-sh="tab" data-tab="${esc(h)}" aria-selected="${sheetTab === h}"><span class="av">${creatorAvatar(h)}</span><span class="nm">@${esc(h)} · ${vids.filter((x) => x.p.creator === h).length}</span></button>`).join('')}
+          </div>` : '';
+        const rows = shown.map((x) => `<button type="button" class="shrow${x.v.dbId === watched ? ' on' : ''}" data-sh="play" data-id="${esc(x.v.dbId)}">
+            ${thumb(x, true)}
+            <span class="rt"><b>@${esc(x.p.creator)}</b><span>${esc(shDate(x.v))}${x.v === vids[0].v ? ' · <em class="new">NEWEST</em>' : ''}</span></span>
+            <span class="go" aria-hidden="true">▶</span></button>`).join('');
+        el.className = `pubsheet show${sheetFull ? ' full' : ''}${multi ? ' multi' : ''}`;
+        el.innerHTML = `<div class="shhandle"><span></span></div>
+          <div class="shhead"><div class="shtitle"><b>${esc(lead.name)}</b><span class="shsub">${sub}</span></div>
+            <button type="button" class="shexp" data-sh="toggle" aria-label="${sheetFull ? 'Show less' : 'Show all videos'}">${sheetFull ? '▼' : '▲'}</button>
+            <button type="button" class="shx" data-sh="close" aria-label="Close">✕</button></div>
+          ${tabs}
+          <div class="shstrip">${shown.map((x) => thumb(x)).join('')}</div>
+          <div class="shbody"><div class="shaddr">📍 ${esc(lead.addr)}</div><div class="shlist">${rows}</div>
+            <div class="shfoot"><a class="shgo" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(lead.addr)}">Directions</a></div></div>`;
+      }
+      function setSheetFull(on: boolean) {
+        sheetFull = on;
+        const el = document.getElementById('pubSheet'); if (!el) return;
+        el.classList.toggle('full', on);
+        const b = el.querySelector('.shexp'); if (b) { b.textContent = on ? '▼' : '▲'; b.setAttribute('aria-label', on ? 'Show less' : 'Show all videos'); }
+        if (on) (el.querySelector('.shlist') as HTMLElement | null)?.scrollTo?.(0, 0);
+      }
+      function openSheet(p: Place) {
+        const places = spotPlaces(p);
+        const vids: SpotVid[] = [];
+        places.forEach((q) => q.videos.forEach((v) => vids.push({ v, p: q })));
+        vids.sort((a, b) => (b.v.date > a.v.date ? 1 : b.v.date < a.v.date ? -1 : 0));
+        sheetSpot = { lead: p, places, vids }; sheetTab = 'all'; sheetFull = false;
+        curVid = null;
+        renderSheet();
+        fly(p.lat, p.lon);
+      }
+      /** Hide the sheet. `clear` also drops the pin highlight (the map was tapped or ✕ pressed). */
+      function closeSheet(clear = true) {
+        sheetSpot = null; sheetFull = false;
+        const el = document.getElementById('pubSheet');
+        if (el) el.classList.remove('show', 'full');
+        if (clear) {
+          lightMarker(-1); pubSel = -1;
+          document.getElementById('pubList')?.querySelectorAll('.pcard.on').forEach((x) => x.classList.remove('on'));
+        }
+      }
+      /** A cover or row was tapped: play it full screen. Swiping and auto-advance then walk the videos at this spot (honouring the creator tab). */
+      function openPlayerFromSheet(dbId: string) {
+        if (!sheetSpot) return;
+        const list = sheetVids();
+        const g = list.findIndex((x) => x.v.dbId === dbId);
+        if (g < 0) return;
+        allCreatorVids = list.map((x) => x.v); allCreatorLocations = list.map((x) => x.p);
+        playMode = true; // the tap that opened this is the gesture TikTok needs to autoplay
+        $('pubRight').classList.add('show');
+        renderPubVideo(g);
       }
 
       // Swipe / tap on the video: state for the gesture layer that sits over TikTok's frame.
@@ -562,7 +710,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         const right = $('pubRight');
         right.dataset.loc = locationId;
         right.innerHTML = `
-          <div class="rv${dirCls}"><div class="rstage">${playMode ? playerHtml(v) : posterHtml(v)}</div><div class="swipelayer" aria-hidden="true"></div><button class="mback" data-act="back">← Back to Map</button>${swipepill}</div>
+          <div class="rv${dirCls}"><div class="rstage">${playMode ? playerHtml(v) : posterHtml(v)}</div><div class="swipelayer" aria-hidden="true"></div><button class="mback" data-act="back">${sheetSpot && isPhone() ? '← Back' : '← Back to Map'}</button>${swipepill}</div>
           <div class="rmeta ${collapsed ? 'collapsed' : ''}">
             <h3 data-act="toggle"><span>${esc(p.name)}</span><span class="tag-in-header" style="background:${cColor(p.cuisine)}">#${esc(p.cuisine)}</span><span class="toggle-arrow">▼</span></h3>
             ${combinedMode ? `<div class="rby"><span class="d" style="background:${p.accent}"></span><a class="clink" href="/c/${encodeURIComponent(p.creator)}">@${esc(p.creator)}</a> · ${esc(p.creatorName)}</div>` : ''}
@@ -768,8 +916,10 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         }
         if (t.dataset.act === 'back') {
           stopPlayer();
-          if (pubVidP) fly(pubVidP.lat, pubVidP.lon);
           $('pubRight').classList.remove('show');
+          // Opened from a spot sheet: Back returns to that sheet (it never closed), with the video you watched marked.
+          if (sheetSpot && isPhone()) { renderSheet(); if (sheetSpot) fly(sheetSpot.lead.lat, sheetSpot.lead.lon); return; }
+          if (pubVidP) fly(pubVidP.lat, pubVidP.lon);
           pubmap?.invalidateSize();
         }
         if (t.dataset.act === 'save' && t.dataset.id) { toggleSave(t.dataset.id, t); return; }
@@ -791,24 +941,35 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       };
 
       // The gesture layer sits over the video (TikTok's frame would otherwise swallow touches). Swipe up = next spot,
-      // swipe down = previous, a tap plays or pauses. The top strip (Back) and bottom strip (TikTok's own controls) are left uncovered.
-      let swStart: { x: number; y: number; id: number } | null = null;
+      // swipe down = previous, a tap plays or pauses. The bottom 60px (TikTok's own controls) is left uncovered; Back to Map sits above the layer. Covering the top also stops taps on TikTok's profile header.
+      let swStart: { x: number; y: number; id: number; tap: boolean; done: boolean } | null = null;
       let wheelAt = 0;
-      const onLayer = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.swipelayer');
-      $('pubRight').addEventListener('pointerdown', (e) => { swStart = onLayer(e.target) ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+      // The pill counts as part of the gesture area too: it sits where a thumb naturally swipes. Only a tap on the bare video plays / pauses.
+      const gestureEl = (t: EventTarget | null) => (t as HTMLElement | null)?.closest?.('.swipelayer, .swipepill') as HTMLElement | null;
+      $('pubRight').addEventListener('pointerdown', (e) => {
+        const g = gestureEl(e.target);
+        swStart = g ? { x: e.clientX, y: e.clientY, id: e.pointerId, tap: g.classList.contains('swipelayer'), done: false } : null;
+      });
+      // A clear vertical drag counts as soon as it passes ~45px, so it still works if the browser never sends the finger-up.
+      $('pubRight').addEventListener('pointermove', (e) => {
+        const s = swStart;
+        if (!s || s.done || s.id !== e.pointerId) return;
+        const dx = e.clientX - s.x, dy = e.clientY - s.y;
+        if (Math.abs(dy) >= 45 && Math.abs(dy) > Math.abs(dx) * 1.4) { s.done = true; stepClip(dy < 0 ? 1 : -1); }
+      });
       $('pubRight').addEventListener('pointercancel', () => { swStart = null; });
       $('pubRight').addEventListener('pointerup', (e) => {
         const s = swStart; swStart = null;
-        if (!s || s.id !== e.pointerId) return;
+        if (!s || s.done || s.id !== e.pointerId) return;
         const dx = e.clientX - s.x, dy = e.clientY - s.y;
-        if (Math.abs(dy) >= 50 && Math.abs(dy) > Math.abs(dx) * 1.4) { stepClip(dy < 0 ? 1 : -1); return; }
-        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+        if (Math.abs(dy) >= 40 && Math.abs(dy) > Math.abs(dx) * 1.4) { stepClip(dy < 0 ? 1 : -1); return; }
+        if (s.tap && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
           if (!playMode) startPlayer();
           else ttSend(ttState === 1 ? 'pause' : 'play');
         }
       });
       $('pubRight').addEventListener('wheel', (e) => {
-        if (!onLayer(e.target) || Math.abs(e.deltaY) < 30 || Date.now() - wheelAt < 700) return;
+        if (!gestureEl(e.target) || Math.abs(e.deltaY) < 30 || Date.now() - wheelAt < 700) return;
         wheelAt = Date.now(); stepClip(e.deltaY > 0 ? 1 : -1);
       }, { passive: true });
 
@@ -1030,6 +1191,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       if (onFocus) window.removeEventListener('povgo:focus', onFocus);
       if (onDocClick) document.removeEventListener('click', onDocClick, true);
       if (onGroup) window.removeEventListener('povgo:group', onGroup);
+      document.getElementById('pubSheet')?.remove();
       pubmap?.remove(); pubmap = null;
     };
   }, [initialCreator, embedded, home, view, mine, search, withList]);
