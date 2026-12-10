@@ -255,6 +255,13 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             className="btn-sun w-full py-3 text-sm">
             {syncing ? 'Syncing…' : 'Sync Videos'}
           </button>
+          {/* The result sits right under the button (it used to be at the bottom of this card, off screen on a phone, so a sync looked like it did nothing). */}
+          {status && (
+            <p role="status" aria-live="polite"
+              className={`mt-2 rounded-xl px-3 py-2 text-sm font-bold ${status.tone === 'err' ? 'bg-red-50 text-red-700' : status.tone === 'ok' ? 'bg-green-50 text-green-800' : 'bg-frost text-ink'}`}>
+              {status.text}
+            </p>
+          )}
           <div className="flex gap-2 mt-2">
             <button onClick={share} className="btn-ghost flex-1 py-2 text-sm">Share</button>
             <a href={publicUrl} target="_blank" rel="noopener"
@@ -289,11 +296,6 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             </div>
           </div>
           <ConnectedAccounts onMessage={(text, tone) => setStatus({ text, tone })} onChanged={load} />
-          {status && (
-            <p className={`mt-3 text-sm ${status.tone === 'err' ? 'text-red-600' : status.tone === 'ok' ? 'text-green-700' : 'text-gray-600'}`}>
-              {status.text}
-            </p>
-          )}
         </header>
 
         {/* Stats */}
