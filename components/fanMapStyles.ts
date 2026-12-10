@@ -367,4 +367,22 @@ export const FAN_CSS = `
   .ptype:focus-visible{outline:3px solid var(--bar);outline-offset:1px}
   /* While a video is open on a phone it covers the whole screen, so the pills go away with the map. */
   @media(max-width:760px){.ptypes{top:8px;left:54px;right:8px}}
+
+  /* ───── Video panel: swipe pill over TikTok's like / comment / share column, plus the swipe gesture layer ───── */
+  .swipelayer{position:absolute;left:0;right:0;top:48px;bottom:84px;z-index:4;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .rv:has(.rfailed) .swipelayer,.rv:has(.rslow) .swipelayer{display:none}
+  .swipepill{position:absolute;right:2px;bottom:40px;width:52px;height:180px;max-height:calc(100% - 96px);z-index:15;background:#0b2233;border-radius:26px;box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0;color:#fff}
+  .swipepill .clipbtn{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:none;box-shadow:none;color:#2FA9E0;transition:none;transform:none;font-size:0}
+  .swipepill .clipbtn:hover{background:rgba(47,169,224,.18);transform:none}
+  .swipepill .clipbtn:focus-visible{outline:3px solid #2FA9E0;outline-offset:-3px}
+  .swipepill .clippos{order:0;background:none;backdrop-filter:none;color:#bfe6f7;font-size:10px;padding:0;min-width:0}
+  .swipepill .swlabel{writing-mode:vertical-rl;font-size:10px;font-weight:800;letter-spacing:.22em;color:#fff}
+  .swipepill.solo{justify-content:center}
+  .swipepill .swgo{display:flex;flex-direction:column;align-items:center;gap:4px;color:#2FA9E0;text-decoration:none;font-size:11px;font-weight:800;padding:10px 0}
+  /* A new video slides in from the direction you swiped. */
+  @keyframes swUp{from{transform:translateY(28px);opacity:.2}to{transform:none;opacity:1}}
+  @keyframes swDown{from{transform:translateY(-28px);opacity:.2}to{transform:none;opacity:1}}
+  .rv.sw-up .rstage{animation:swUp .22s ease-out}
+  .rv.sw-down .rstage{animation:swDown .22s ease-out}
+  @media(prefers-reduced-motion:reduce){.rv.sw-up .rstage,.rv.sw-down .rstage{animation:none}}
 `;

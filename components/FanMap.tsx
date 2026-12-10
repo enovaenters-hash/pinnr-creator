@@ -511,6 +511,21 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         });
       }
 
+      // Swipe / tap on the video: state for the gesture layer that sits over TikTok's frame.
+      let curG = 0;                       // index of the video on screen in allCreatorVids
+      let ttState = -1;                   // TikTok player state: -1 init, 0 ended, 1 playing, 2 paused, 3 buffering
+      let swDir: '' | 'up' | 'down' = ''; // which way the next video should slide in
+      const ttSend = (type: string, value?: number) => {
+        const frame = $('pubRight').querySelector('iframe') as HTMLIFrameElement | null;
+        frame?.contentWindow?.postMessage({ type, ...(value === undefined ? {} : { value }), 'x-tiktok-player': true }, 'https://www.tiktok.com');
+      };
+      function stepClip(dir: 1 | -1) {
+        const total = allCreatorVids.length;
+        if (total < 2) return;
+        swDir = dir === 1 ? 'up' : 'down';
+        renderPubVideo(curG + dir);
+      }
+
       function renderPubVideo(gIdx: number) {
         if (!allCreatorVids.length) return;
         const total = allCreatorVids.length;
@@ -521,11 +536,19 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         curVid = v;
         fly(p.lat, p.lon);
         const nextIdx = (gIdx + 1) % total, prevIdx = (gIdx - 1 + total) % total;
-        const clipnav = total > 1 ? `<div class="clipnav">
+        curG = gIdx; ttState = -1;
+        const dirCls = swDir ? ` sw-${swDir}` : ''; swDir = '';
+        // A solid pill sits over TikTok's own like / comment / share column (it cannot be hidden with a player setting),
+        // and carries the up / down controls. With only one video there is nothing to swipe to, so it holds Directions.
+        const chev = (up: boolean) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 14l6-6 6 6' : 'M6 10l6 6 6-6'}"/></svg>`;
+        const swipepill = total > 1
+          ? `<div class="swipepill">
+            <button class="clipbtn" data-g="${prevIdx}" aria-label="Previous - Newer video" title="Previous (Newer)">${chev(true)}</button>
             <span class="clippos">${gIdx + 1}/${total}</span>
-            <button class="clipbtn" data-g="${prevIdx}" aria-label="Previous - Newer video" title="Previous (Newer)">▲</button>
-            <button class="clipbtn" data-g="${nextIdx}" aria-label="Next - Older video" title="Next (Older)">▼</button>
-          </div>` : '';
+            <span class="swlabel">SWIPE</span>
+            <button class="clipbtn" data-g="${nextIdx}" aria-label="Next - Older video" title="Next (Older)">${chev(false)}</button>
+          </div>`
+          : `<div class="swipepill solo"><a class="swgo" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(p.addr)}" aria-label="Directions"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg><span>GO</span></a></div>`;
         const locGlobal = allCreatorLocations.map((loc, idx) => (loc === p ? idx : -1)).filter((i) => i >= 0);
         const grid = p.videos.length > 0 ? `<div class="rvids"><div class="rvids-grid">
             ${[...p.videos].reverse().map((vid, r) => {
@@ -539,7 +562,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         const right = $('pubRight');
         right.dataset.loc = locationId;
         right.innerHTML = `
-          <div class="rv"><div class="rstage">${playMode ? playerHtml(v) : posterHtml(v)}</div><button class="mback" data-act="back">← Back to Map</button>${clipnav}</div>
+          <div class="rv${dirCls}"><div class="rstage">${playMode ? playerHtml(v) : posterHtml(v)}</div><div class="swipelayer" aria-hidden="true"></div><button class="mback" data-act="back">← Back to Map</button>${swipepill}</div>
           <div class="rmeta ${collapsed ? 'collapsed' : ''}">
             <h3 data-act="toggle"><span>${esc(p.name)}</span><span class="tag-in-header" style="background:${cColor(p.cuisine)}">#${esc(p.cuisine)}</span><span class="toggle-arrow">▼</span></h3>
             ${combinedMode ? `<div class="rby"><span class="d" style="background:${p.accent}"></span><a class="clink" href="/c/${encodeURIComponent(p.creator)}">@${esc(p.creator)}</a> · ${esc(p.creatorName)}</div>` : ''}
@@ -617,6 +640,11 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         if (d.type === 'onPlayerReady' || d.type === 'onStateChange') {
           if (slowTimer) clearTimeout(slowTimer);
           $('pubRight').querySelector('.rslow')?.remove();
+        }
+        if (d.type === 'onStateChange' && typeof d.value === 'number') {
+          ttState = d.value;
+          // Finished: go straight to the next spot (or replay if there is only one) so TikTok's "More videos on TikTok" screen never shows.
+          if (d.value === 0) { if (allCreatorVids.length > 1) stepClip(1); else { ttSend('seekTo', 0); ttSend('play'); } }
         }
         if (d.type === 'onPlayerError' && curVid && pubVidP) {
           if (slowTimer) clearTimeout(slowTimer);
@@ -734,7 +762,10 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       $('pubRight').onclick = (e) => {
         const t = (e.target as HTMLElement).closest('[data-g],[data-act]') as HTMLElement | null;
         if (!t) return;
-        if (t.dataset.g !== undefined) { renderPubVideo(Number(t.dataset.g)); return; }
+        if (t.dataset.g !== undefined) {
+          if (t.classList.contains('clipbtn')) swDir = (t.getAttribute('aria-label') || '').startsWith('Next') ? 'up' : 'down';
+          renderPubVideo(Number(t.dataset.g)); return;
+        }
         if (t.dataset.act === 'back') {
           stopPlayer();
           if (pubVidP) fly(pubVidP.lat, pubVidP.lon);
@@ -758,6 +789,28 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           $('pubRight').querySelector('.rmeta')?.classList.toggle('collapsed', metaCollapsedState[id]);
         }
       };
+
+      // The gesture layer sits over the video (TikTok's frame would otherwise swallow touches). Swipe up = next spot,
+      // swipe down = previous, a tap plays or pauses. The top strip (Back) and bottom strip (TikTok's own controls) are left uncovered.
+      let swStart: { x: number; y: number; id: number } | null = null;
+      let wheelAt = 0;
+      const onLayer = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.swipelayer');
+      $('pubRight').addEventListener('pointerdown', (e) => { swStart = onLayer(e.target) ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+      $('pubRight').addEventListener('pointercancel', () => { swStart = null; });
+      $('pubRight').addEventListener('pointerup', (e) => {
+        const s = swStart; swStart = null;
+        if (!s || s.id !== e.pointerId) return;
+        const dx = e.clientX - s.x, dy = e.clientY - s.y;
+        if (Math.abs(dy) >= 50 && Math.abs(dy) > Math.abs(dx) * 1.4) { stepClip(dy < 0 ? 1 : -1); return; }
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+          if (!playMode) startPlayer();
+          else ttSend(ttState === 1 ? 'pause' : 'play');
+        }
+      });
+      $('pubRight').addEventListener('wheel', (e) => {
+        if (!onLayer(e.target) || Math.abs(e.deltaY) < 30 || Date.now() - wheelAt < 700) return;
+        wheelAt = Date.now(); stepClip(e.deltaY > 0 ? 1 : -1);
+      }, { passive: true });
 
       function visiblePub(i: number) {
         const p = PUBSET[i];
