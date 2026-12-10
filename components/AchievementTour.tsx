@@ -17,7 +17,8 @@ import { getProgress, onProgress } from '@/lib/achievements';
 
 type Step = 'first-save' | 'five-spots' | 'fan-club' | 'curator';
 const STEPS: Step[] = ['first-save', 'five-spots', 'fan-club', 'curator'];
-const QUIET = /^\/(login|signup|reset|admin|settings)(\/|$)/;
+// /dashboard has its own map (popups, no spot panel), so the fan steps can't be finished there.
+const QUIET = /^\/(login|signup|reset|admin|settings|dashboard)(\/|$)/;
 const KEY = 'povgo_tour_v1';
 type Status = 'active' | 'skipped' | 'done';
 
@@ -29,7 +30,8 @@ const writeStatus = (uid: string, s: Status) => {
 };
 
 type Candidate = { sel: string; text: string; nearestCenter?: boolean };
-const PIN = '.leaflet-marker-icon';
+// Only pins on the fan map: other maps (e.g. the creator dashboard) never open a spot panel.
+const PIN = '#pubmap .leaflet-marker-icon';
 /** The group picker, only while the open spot isn't saved yet (it stays open after you pick a group). */
 const UNSAVED_PICKER = '#pubRight:has(.rbtn.sv:not(.on)) .rlists:not([hidden])';
 const OPEN_SPOT = 'Tap any pin to open a spot and see the POV.';
