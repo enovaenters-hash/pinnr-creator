@@ -697,14 +697,6 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
             <button class="clipbtn" data-g="${nextIdx}" aria-label="Next - Older video" title="Next (Older)">${chev(false)}</button>
           </div>`
           : `<div class="swipepill solo"><a class="swgo" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(p.addr)}" aria-label="Directions"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg><span>GO</span></a></div>`;
-        const locGlobal = allCreatorLocations.map((loc, idx) => (loc === p ? idx : -1)).filter((i) => i >= 0);
-        const grid = p.videos.length > 0 ? `<div class="rvids"><div class="rvids-grid">
-            ${[...p.videos].reverse().map((vid, r) => {
-              const g = locGlobal[p.videos.length - 1 - r];
-              const d = formatDate(vid.date);
-              return `<button class="rvid-thumb ${gIdx === g ? 'active' : ''}" data-g="${g}" title="${d}"><div class="rvid-num">${d}</div></button>`;
-            }).join('')}
-          </div></div>` : '';
         const locationId = `${p.creator}|${p.addr}`;
         const collapsed = metaCollapsedState[locationId] ?? lastMetaCollapsed;
         const right = $('pubRight');
@@ -716,7 +708,6 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
             ${combinedMode ? `<div class="rby"><span class="d" style="background:${p.accent}"></span><a class="clink" href="/c/${encodeURIComponent(p.creator)}">@${esc(p.creator)}</a> · ${esc(p.creatorName)}</div>` : ''}
             <div class="raddr">📍 ${esc(p.addr)}</div>
             ${v.code ? `<div class="rcode">🏷 Code: ${esc(v.code)}</div>` : ''}
-            <div class="info-row">${grid}</div>
             <div class="rbtns">
               <a class="rbtn go" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(p.addr)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>Directions</a>
               <a class="rbtn tt" target="_blank" rel="noopener" href="https://www.tiktok.com/@${encodeURIComponent(p.creator)}/video/${encodeURIComponent(v.id)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>TikTok</a>

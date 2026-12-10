@@ -432,4 +432,15 @@ export const FAN_CSS = `
     .shfoot{flex:0 0 auto;display:flex;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #1f3a4d;background:#0b2233}
     .shgo{flex:1;display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:999px;background:#2FA9E0;color:#06202f;font-size:14px;font-weight:800;text-decoration:none}
   }
+
+  /* ───── Video view: no date chips (swipe or the pill moves between videos), and a snug info area ───── */
+  .rmeta{padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 4px)}
+  .rmeta.collapsed{padding:10px 16px}
+  .rmeta h3{margin:0 0 3px;font-size:18px}
+  .rmeta .rby{margin-bottom:2px}
+  .rmeta .raddr{margin-bottom:4px}
+  .rmeta .rcode{margin:0 0 4px}
+  .rmeta .rbtns{margin:0 -4px}
+  .rmeta .rbtns .rbtn{min-height:44px}
+  .rmeta .rbtns .rbtn+.rbtn::before{top:12px;bottom:12px}
 `;
