@@ -34,7 +34,7 @@ const STAR_PATH = 'M24 8.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L24 23.3l-5.8 3 1.1-6.4-
 function mission(step: Step | CreatorStep, saves: number) {
   const more = Math.max(1, 5 - saves);
   switch (step) {
-    case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one.' };
+    case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one. Don’t worry, you can hide any videos you don’t want on your map.' };
     case 'top-3-set': return { title: 'Pick your Top 3', how: 'On your dashboard, tap the ★ on 3 videos to make them your top picks.' };
     case 'first-group': return { title: 'Create your first Group', how: 'On your dashboard, type a name under Groups (like "Best tacos") and tap + Add group. Fans see it on your page.' };
     case 'recruiter': return { title: 'Bring in your first referral', how: 'Make a referral code on your dashboard, tap Copy link and share it. When someone signs up with it, you’ve got it.' };

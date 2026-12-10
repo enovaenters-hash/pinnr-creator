@@ -315,7 +315,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             <Map pins={pins} />
           </div>
           <p className="text-xs text-gray-500 mt-2">
-            {creator?.last_synced_at ? `Last synced ${new Date(creator.last_synced_at).toLocaleString()}` : 'Never synced — tap Sync Videos to pull your latest TikToks.'}
+            {creator?.last_synced_at ? `Last synced ${new Date(creator.last_synced_at).toLocaleString()}` : 'Never synced — tap Sync Videos to pull your latest TikToks. Don’t worry, you can hide any videos you don’t want on your map.'}
           </p>
         </section>
 
@@ -354,7 +354,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
 
           {videos.length === 0 && (
             <div className="text-center text-sm text-gray-500 border border-dashed border-gray-300 rounded-lg py-10">
-              No videos yet. Tap <strong>Sync Videos</strong> to pull your latest 20 TikToks.
+              No videos yet. Tap <strong>Sync Videos</strong> to pull your latest 20 TikToks. Don’t worry, you can hide any videos you don’t want on your map.
             </div>
           )}
 
