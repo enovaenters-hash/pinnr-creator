@@ -12,6 +12,8 @@ const nunito = localFont({ src: "./fonts/nunito.woff2", weight: "200 1000", vari
 const sora = localFont({ src: "./fonts/sora.woff2", weight: "100 800", variable: "--font-sora", display: "swap" });
 
 export const metadata: Metadata = {
+  // Link previews and share cards use the main address.
+  metadataBase: new URL("https://www.povgosocial.com"),
   title: "POVGo",
   description: "See the POV. Then go. Every spot your favorite creators post about, on one map.",
 };

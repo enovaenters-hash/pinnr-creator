@@ -167,7 +167,6 @@ export default function Home() {
             <Link href="/signup" className="hover:text-white">Become a creator</Link>
             <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
             <Link href="/terms" className="hover:text-white">Terms of Service</Link>
-            <Link href="/admin" className="hover:text-white">Admin</Link>
           </footer>
         </div>
       </div>
