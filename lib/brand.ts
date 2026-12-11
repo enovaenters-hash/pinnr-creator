@@ -18,3 +18,12 @@ export function pinSvg(size: number, fill = ICE, cut = '#ffffff', stroke = INK) 
  * inbox; the Privacy and Terms pages only show a contact line once this is filled in.
  */
 export const CONTACT_EMAIL = 'povgosocial+hello@gmail.com';
+
+/** The address people should share. Links we copy or hand to the share sheet always use this, even when the page was opened on the old pinnr-creator.vercel.app address. */
+export const SITE_URL = 'https://www.povgosocial.com';
+
+/** Full shareable link for a path on this site, e.g. shareUrl('/c/andreco2689'). */
+export const shareUrl = (path = '/') => SITE_URL + (path.startsWith('/') ? path : '/' + path);
+
+/** The page you're on, but on the shareable address (keeps the path and ?query). */
+export const shareCurrentUrl = () => SITE_URL + window.location.pathname + window.location.search;
