@@ -18,6 +18,8 @@ export default function NavLinks({ active, className = '', compact = false }: { 
   const box = useRef<HTMLDivElement>(null);
   // undefined = checking, null = signed out, string = signed in (the first letter of their name or email)
   const [who, setWho] = useState<string | null | undefined>(undefined);
+  // Only admins get the Admin link in the menu (the admins table only lets you read your own row).
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     if (!supabaseConfigured) { setWho(null); return; }
@@ -28,6 +30,21 @@ export default function NavLinks({ active, className = '', compact = false }: { 
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setWho(session ? letter(session.user) : null));
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!supabaseConfigured || !who) { setIsAdmin(false); return; }
+    let alive = true;
+    (async () => {
+      try {
+        const sb = getSupabase();
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) { if (alive) setIsAdmin(false); return; }
+        const { data } = await sb.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle();
+        if (alive) setIsAdmin(Boolean(data));
+      } catch { if (alive) setIsAdmin(false); }
+    })();
+    return () => { alive = false; };
+  }, [who]);
 
   async function signOut() {
     setOpen(false);
@@ -70,6 +87,7 @@ export default function NavLinks({ active, className = '', compact = false }: { 
           {open && (
             <div role="menu" className="absolute right-0 top-full mt-2 w-48 rounded-2xl bg-white p-1.5 shadow-[0_10px_30px_rgba(19,41,58,.18)] ring-1 ring-black/5">
               <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Account settings</Link>
+              {isAdmin && <Link role="menuitem" href="/admin" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Admin</Link>}
               <button role="menuitem" type="button" onClick={signOut} className="w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Sign out</button>
             </div>
           )}
