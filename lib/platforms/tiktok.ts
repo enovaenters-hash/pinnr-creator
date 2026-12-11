@@ -48,7 +48,7 @@ const BROWSER_HEADERS = {
   Referer: 'https://www.tikwm.com/',
 };
 
-type TikwmResponse = { code?: number; msg?: string; data?: { videos?: Array<Record<string, unknown>> } };
+type TikwmResponse = { code?: number; msg?: string; data?: { videos?: Array<Record<string, unknown>>; hasMore?: boolean; cursor?: number | string } };
 
 /**
  * Get the raw post list. Two unofficial sources, same response format:
@@ -56,8 +56,8 @@ type TikwmResponse = { code?: number; msg?: string; data?: { videos?: Array<Reco
  *    which works from servers.
  *  - otherwise → the free public TikWM endpoint (may block cloud servers with 403).
  */
-async function fetchPosts(handle: string, count: number): Promise<TikwmResponse> {
-  const params = new URLSearchParams({ unique_id: handle, count: String(count), cursor: '0' });
+async function fetchPosts(handle: string, count: number, cursor: string | number = '0'): Promise<TikwmResponse> {
+  const params = new URLSearchParams({ unique_id: handle, count: String(count), cursor: String(cursor) });
   const rapidKey = process.env.TIKTOK_RAPIDAPI_KEY;
 
   if (rapidKey) {
@@ -92,12 +92,32 @@ async function fetchPosts(handle: string, count: number): Promise<TikwmResponse>
  */
 export async function fetchLatestVideos(username: string, count = 20): Promise<RawVideo[]> {
   const handle = username.replace(/^@/, '').trim().toLowerCase();
-  const json = await fetchPosts(handle, count);
-  if (json.code !== 0) {
-    throw new Error(json.msg ? `TikTok lookup failed: ${json.msg}` : 'TikTok lookup failed');
+  // One page is at most ~35 videos; for more, keep following the cursor (a second apart, the source allows about 1 request a second).
+  const PAGE = 35;
+  const pages: Array<Record<string, unknown>> = [];
+  let cursor: string | number = '0';
+  for (let page = 0; page < 6 && pages.length < count; page++) {
+    if (page) await new Promise((r) => setTimeout(r, 1100));
+    let json: TikwmResponse;
+    try { json = await fetchPosts(handle, Math.min(count, PAGE), cursor); }
+    catch (e) { if (pages.length) break; throw e; }
+    if (json.code !== 0) {
+      if (pages.length) break;
+      throw new Error(json.msg ? `TikTok lookup failed: ${json.msg}` : 'TikTok lookup failed');
+    }
+    const got = json.data?.videos ?? [];
+    pages.push(...got);
+    if (!json.data?.hasMore || !got.length || json.data.cursor === undefined) break;
+    cursor = json.data.cursor;
   }
+  const seen = new Set<string>();
 
-  return (json.data?.videos ?? []).map((v) => {
+  return pages.slice(0, count).filter((v) => {
+    const id = String(v.video_id ?? v.aweme_id ?? v.id ?? '');
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).map((v) => {
     const id = String(v.video_id ?? v.aweme_id ?? v.id ?? '');
     const created = Number(v.create_time);
     const author = (v.author ?? {}) as { nickname?: string; avatar?: string };
