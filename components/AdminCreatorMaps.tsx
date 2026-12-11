@@ -24,6 +24,7 @@ export default function AdminCreatorMaps() {
   const [input, setInput] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
+  const [count, setCount] = useState<30 | 100>(30); // how many of their latest videos to read
   const [open, setOpen] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -57,7 +58,7 @@ export default function AdminCreatorMaps() {
     catch { setMsg({ text: 'Couldn’t copy. Long-press the link instead.', ok: false }); }
   }
 
-  /** Build (or rebuild) each map one at a time, then keep placing addresses until none are left (or 5 rounds). */
+  /** Build (or rebuild) each map one at a time, then keep placing addresses until none are left (or 5 rounds, 10 for 100 videos). */
   async function build(handles: string[]) {
     if (!handles.length) { setMsg({ text: 'Paste at least one TikTok @username.', ok: false }); return; }
     setBusy(true); setMsg(null);
@@ -66,9 +67,9 @@ export default function AdminCreatorMaps() {
     for (const h of handles) {
       update(h, 'Reading their TikToks…');
       try {
-        const r = await api('/api/admin/preview-maps', { method: 'POST', body: JSON.stringify({ action: 'build', handle: h }) });
+        const r = await api('/api/admin/preview-maps', { method: 'POST', body: JSON.stringify({ action: 'build', handle: h, count }) });
         let pending = r.pending as number;
-        for (let i = 0; pending > 0 && i < 5; i++) {
+        for (let i = 0; pending > 0 && i < (count === 100 ? 10 : 5); i++) {
           update(h, `Placing ${pending} address${pending === 1 ? '' : 'es'} on the map…`);
           pending = (await api('/api/admin/preview-maps', { method: 'POST', body: JSON.stringify({ action: 'geocode', handle: h }) })).pending;
         }
@@ -120,11 +121,20 @@ export default function AdminCreatorMaps() {
         {!ready && <p className="mt-3 text-sm text-amber-700">Creator maps aren&apos;t switched on yet. Run <code>supabase/preview-maps.sql</code> in Supabase, then refresh.</p>}
         <textarea className={`${inputClass} mt-3 w-full`} rows={4} value={input} onChange={(e) => setInput(e.target.value)}
           placeholder={'@robbyspov1\n@phxfoodie\nhttps://www.tiktok.com/@azeats'} autoCapitalize="none" />
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="How many videos to read">
+          <span className="text-sm font-bold">Read their</span>
+          {([30, 100] as const).map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={count === n} disabled={busy} onClick={() => setCount(n)}
+              className={`rounded-full px-4 py-1.5 text-sm font-extrabold disabled:opacity-60 ${count === n ? 'bg-ink text-white' : 'bg-frost text-ink hover:bg-white ring-1 ring-black/10'}`}>
+              Last {n} videos
+            </button>
+          ))}
+        </div>
         <div className="mt-2 flex items-center gap-3">
           <button onClick={() => build(handles)} disabled={busy || !ready || !handles.length} className="btn-sun px-5 py-2 text-sm disabled:opacity-50">
             {busy ? 'Building…' : `Build ${handles.length || ''} map${handles.length === 1 ? '' : 's'}`}
           </button>
-          <span className="text-xs text-gray-500">About 10–20 seconds each.</span>
+          <span className="text-xs text-gray-500">{count === 100 ? 'About 30–60 seconds each.' : 'About 10–20 seconds each.'}</span>
         </div>
         {rows.length > 0 && (
           <ul className="mt-3 grid gap-1 text-sm">
@@ -160,7 +170,7 @@ export default function AdminCreatorMaps() {
                     <button onClick={() => copy(comment(m.handle), `c-${m.handle}`)} className="btn-sun px-3 py-1 text-xs">{copied === `c-${m.handle}` ? 'Copied' : 'Copy comment'}</button>
                     <button onClick={() => copy(link(m.handle), `l-${m.handle}`)} className="btn-ghost px-3 py-1 text-xs">{copied === `l-${m.handle}` ? 'Copied' : 'Copy link'}</button>
                     <a href={`/m/${m.handle}`} target="_blank" rel="noopener" className="btn-ghost px-3 py-1 text-xs">View</a>
-                    <button onClick={() => build([m.handle])} disabled={busy} className="btn-ghost px-3 py-1 text-xs disabled:opacity-50">Refresh</button>
+                    <button onClick={() => build([m.handle])} disabled={busy} title={`Re-read their last ${count} videos`} className="btn-ghost px-3 py-1 text-xs disabled:opacity-50">Refresh</button>
                     <button onClick={() => setOpen(open === m.handle ? null : m.handle)} className="btn-ghost px-3 py-1 text-xs">{open === m.handle ? 'Close' : 'Spots'}</button>
                   </div>
                 </div>
