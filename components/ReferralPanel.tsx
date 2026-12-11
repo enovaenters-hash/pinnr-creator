@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { inputClass } from '@/components/AuthCard';
+import { shareUrl } from '@/lib/brand';
 
 type Code = { id: string; code: string };
 type Stat = { code: string | null; total: number; d1: number; d7: number; d30: number };
@@ -69,7 +70,7 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
   }
 
   async function copy(code: string) {
-    const link = `${window.location.origin}/signup?ref=${code}`;
+    const link = shareUrl(`/signup?ref=${code}`);
     try { await navigator.clipboard.writeText(link); setMsg({ text: 'Signup link copied. The code is filled in for them.', ok: true }); }
     catch { setMsg({ text: link, ok: true }); }
   }

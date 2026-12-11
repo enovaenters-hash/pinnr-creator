@@ -8,6 +8,7 @@ import { categoryColor } from '@/lib/types';
 import type { MapPin } from '@/components/Map';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
+import { shareCurrentUrl } from '@/lib/brand';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false });
 
@@ -55,7 +56,7 @@ export default function PreviewMap({ handle }: { handle: string }) {
   })), [spots]);
 
   async function share() {
-    const url = window.location.href;
+    const url = shareCurrentUrl();
     try {
       if (navigator.share) { await navigator.share({ title: document.title, url }); return; }
       await navigator.clipboard.writeText(url);

@@ -13,6 +13,7 @@ import ImportCollections from '@/components/ImportCollections';
 import { NotConfigured, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
 import SiteNav from '@/components/SiteNav';
 import type { MapPin } from '@/components/Map';
+import { shareUrl } from '@/lib/brand';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false });
 
@@ -198,7 +199,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   }
 
   const publicUrl = creator && typeof window !== 'undefined'
-    ? `${window.location.origin}/c/${creator.tiktok_username}` : '';
+    ? shareUrl(`/c/${creator.tiktok_username}`) : '';
 
   async function share() {
     try {

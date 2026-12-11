@@ -11,6 +11,7 @@ import type { PublicVideo } from '@/components/PublicMap';
 import PosterTile from '@/components/PosterTile';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
+import { shareCurrentUrl } from '@/lib/brand';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false });
 
@@ -104,7 +105,7 @@ export default function BusinessPage({ slug }: { slug: string }) {
   })), [locations, name, category]);
 
   async function share() {
-    const url = window.location.href;
+    const url = shareCurrentUrl();
     try {
       if (navigator.share) { await navigator.share({ title: document.title, url }); return; }
       await navigator.clipboard.writeText(url);

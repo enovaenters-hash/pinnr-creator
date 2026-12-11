@@ -5,6 +5,7 @@ import { getSupabase } from '@/lib/supabase';
 import { api } from '@/lib/api';
 import { inputClass } from '@/components/AuthCard';
 import type { PreviewMapInfo, PreviewSpot } from '@/components/PreviewMap';
+import { shareUrl } from '@/lib/brand';
 
 type Row = { handle: string; text: string; ok?: boolean };
 const NEEDS_SQL = /preview_(maps|spots)|relation|schema cache/i;
@@ -48,7 +49,7 @@ export default function AdminCreatorMaps() {
     return out;
   }, [spots]);
 
-  const link = (h: string) => `${window.location.origin}/m/${h}`;
+  const link = (h: string) => shareUrl(`/m/${h}`);
   const comment = (h: string) => `Made you a map of all the spots you've posted 📍 ${link(h)}`;
 
   async function copy(text: string, key: string) {
