@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const { data: admin } = await supabase.from('admins').select('user_id').eq('user_id', auth.user.id).maybeSingle();
   if (!admin) return NextResponse.json({ error: 'Admins only.' }, { status: 403 });
 
-  const body = (await request.json().catch(() => ({}))) as { action?: string; handle?: string; id?: string; address?: string };
+  const body = (await request.json().catch(() => ({}))) as { action?: string; handle?: string; id?: string; address?: string; count?: number };
   const handle = (body.handle ?? '').replace(/^@/, '').trim().toLowerCase();
   const needsSql = (m: string) => /preview_(maps|spots)|relation|schema cache/i.test(m)
     ? 'Run supabase/preview-maps.sql in Supabase first.' : m;
@@ -28,7 +28,8 @@ export async function POST(request: Request) {
   if (body.action === 'build') {
     if (!/^[a-z0-9._]{2,40}$/.test(handle)) return NextResponse.json({ error: `“${body.handle}” isn't a TikTok @username.` }, { status: 400 });
     let latest;
-    try { latest = await fetchLatestVideos(handle, 35); }
+    const want = body.count === 100 ? 100 : 30; // the two choices in Admin > Creator Maps
+    try { latest = await fetchLatestVideos(handle, want); }
     catch (e) { return NextResponse.json({ error: `@${handle}: ${(e as Error).message}` }, { status: 502 }); }
     if (!latest.length) return NextResponse.json({ error: `@${handle}: no public videos found.` }, { status: 404 });
 
@@ -56,8 +57,10 @@ export async function POST(request: Request) {
       const { error } = await supabase.from('preview_spots').upsert(rows, { onConflict: 'handle,tiktok_id', ignoreDuplicates: true });
       if (error) return NextResponse.json({ error: needsSql(error.message) }, { status: 500 });
       // TikTok cover links expire: refresh them on every build.
-      for (const v of latest) {
-        if (v.coverUrl) await supabase.from('preview_spots').update({ cover_url: v.coverUrl }).eq('handle', handle).eq('tiktok_id', v.tiktokId);
+      const withCover = latest.filter((v) => v.coverUrl);
+      for (let i = 0; i < withCover.length; i += 10) {
+        await Promise.all(withCover.slice(i, i + 10).map((v) =>
+          supabase.from('preview_spots').update({ cover_url: v.coverUrl }).eq('handle', handle).eq('tiktok_id', v.tiktokId)));
       }
     }
     const placed = await placePending(supabase, handle);
