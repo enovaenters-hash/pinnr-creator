@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
@@ -20,7 +20,10 @@ import { timeAgo } from '@/lib/fan';
  * so it follows the person across devices.
  */
 
-type Kind = 'new-spot' | 'been' | 'stats' | 'achievement';
+type Kind = 'new-spot' | 'been' | 'stats' | 'achievement' | 'fan-save' | 'fan-visit';
+/** Blue = pings from the app. Gold = pings driven by fans reacting to a creator's spots. */
+const FAN_KINDS: Kind[] = ['stats', 'fan-save', 'fan-visit'];
+const isFan = (k: Kind) => FAN_KINDS.includes(k);
 type Note = {
   id: string; kind: Kind; at: string; text: string;
   href?: string; action?: string; avatar?: string | null; dash?: boolean; videoId?: string;
@@ -31,6 +34,9 @@ type State = {
   been?: string[];
   notYet?: Record<string, string>;
   stats?: { at: string; total: number; last?: { id: string; gained: number; total: number; at: string } };
+  /** Fallback while visits.sql isn't run: per-spot save counts at the last check, and the saves seen since. */
+  snap?: Record<string, number>;
+  fanEv?: { id: string; video: string; n: number; at: string }[];
   ach?: { id: string; at: string }[];
 };
 
@@ -93,7 +99,50 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
   const { data: me } = await sb.from('creators').select('id').eq('id', uid).maybeSingle();
   if (me) {
     const { data: counts } = await sb.rpc('video_save_counts');
-    const total = ((counts ?? []) as { saves: number }[]).reduce((n, r) => n + Number(r.saves), 0);
+    const rows = (counts ?? []) as { video_id: string; saves: number }[];
+    const total = rows.reduce((n, r) => n + Number(r.saves), 0);
+
+    // Gold pings: fans saving and visiting this creator's spots (last 14 days, one ping per spot and kind).
+    const { data: rx, error: rxErr } = await sb.rpc('creator_reactions', { since: new Date(now - 14 * DAY).toISOString() });
+    type R = { video_id: string; place_name: string | null; saves: number; last_save_at: string | null; visits: number; last_visit_at: string | null };
+    const fans = (n: number) => `${n} fan${n === 1 ? '' : 's'}`;
+    if (!rxErr) {
+      for (const r of (rx ?? []) as R[]) {
+        const place = r.place_name || 'your spot';
+        if (Number(r.saves) > 0 && r.last_save_at) {
+          notes.push({ id: `fsave:${r.video_id}:${r.last_save_at}`, kind: 'fan-save', at: r.last_save_at, videoId: r.video_id,
+            text: `${fans(Number(r.saves))} saved your spot ${place}`, href: `/?focus=${r.video_id}`, action: 'View spot' });
+        }
+        if (Number(r.visits) > 0 && r.last_visit_at) {
+          notes.push({ id: `fvisit:${r.video_id}:${r.last_visit_at}`, kind: 'fan-visit', at: r.last_visit_at, videoId: r.video_id,
+            text: `${fans(Number(r.visits))} went to ${place} after watching your POV`, href: `/?focus=${r.video_id}`, action: 'View spot' });
+        }
+      }
+    } else {
+      // visits.sql not run yet: spot new saves by comparing each spot's count with the last check.
+      const snap = st.snap;
+      const nextSnap: Record<string, number> = {};
+      rows.forEach((r) => { nextSnap[r.video_id] = Number(r.saves); });
+      if (snap) {
+        const ev = [...(st.fanEv ?? [])];
+        for (const r of rows) {
+          const diff = Number(r.saves) - (snap[r.video_id] ?? 0);
+          if (diff > 0) ev.push({ id: `fsave:${r.video_id}:${now}`, video: r.video_id, n: diff, at: new Date(now).toISOString() });
+        }
+        st.fanEv = ev.filter((e) => now - new Date(e.at).getTime() < 14 * DAY).slice(-30);
+      }
+      if (JSON.stringify(snap) !== JSON.stringify(nextSnap)) { st.snap = nextSnap; changed = true; }
+      const ids = [...new Set((st.fanEv ?? []).map((e) => e.video))];
+      const names: Record<string, string> = {};
+      if (ids.length) {
+        const { data: vs } = await sb.from('videos').select('id, place_name, address').in('id', ids);
+        ((vs ?? []) as { id: string; place_name: string | null; address: string | null }[]).forEach((v) => { names[v.id] = v.place_name || v.address || 'your spot'; });
+      }
+      for (const e of st.fanEv ?? []) {
+        notes.push({ id: e.id, kind: 'fan-save', at: e.at, videoId: e.video,
+          text: `${fans(e.n)} saved your spot ${names[e.video] ?? 'your spot'}`, href: `/?focus=${e.video}`, action: 'View spot' });
+      }
+    }
     const stats = st.stats;
     if (!stats) {
       st.stats = { at: new Date(now).toISOString(), total };
@@ -124,17 +173,29 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
   return { notes: notes.filter((n) => !hidden.has(n.id)).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 25), st, changed };
 }
 
+const BLUE = '#2FA9E0';
+const GOLD = '#FFD23F';
+
 function Icon({ n }: { n: Note }) {
-  if (n.dash) return <img src={DASH} alt="Dash" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full bg-frost object-cover" />;
-  if (n.kind === 'new-spot' && n.avatar) {
-    return <img src={n.avatar} alt="" width={36} height={36} referrerPolicy="no-referrer" className="h-9 w-9 shrink-0 rounded-full bg-frost object-cover" />;
+  const fan = isFan(n.kind);
+  const ring = fan ? GOLD : BLUE;
+  if (n.dash) {
+    return <img src={DASH} alt="Dash" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full bg-frost object-cover" style={{ boxShadow: `0 0 0 2.5px ${ring}` }} />;
   }
-  const path = n.kind === 'achievement'
-    ? <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" /></>
-    : <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>;
+  if (n.kind === 'new-spot' && n.avatar) {
+    return <img src={n.avatar} alt="" width={36} height={36} referrerPolicy="no-referrer" className="h-9 w-9 shrink-0 rounded-full bg-frost object-cover" style={{ boxShadow: `0 0 0 2.5px ${ring}` }} />;
+  }
+  const paths: Record<string, ReactNode> = {
+    achievement: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" /></>,
+    'fan-save': <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />,
+    'fan-visit': <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><path d="M9.2 10.2l2 2 3.8-4" /></>,
+    'new-spot': <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>,
+  };
   return (
-    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${n.kind === 'achievement' ? 'bg-sun/40' : 'bg-ink'}`}>
-      <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true" fill="none" stroke={n.kind === 'achievement' ? '#13293A' : '#FFD23F'} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{path}</svg>
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: fan ? GOLD : BLUE }}>
+      <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true" fill="none" stroke={fan ? '#13293A' : '#ffffff'} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
+        {paths[n.kind] ?? paths['new-spot']}
+      </svg>
     </span>
   );
 }
@@ -233,6 +294,8 @@ export default function Notifications({ compact = false }: { compact?: boolean }
   };
   const beenHere = (n: Note) => {
     const cur = stRef.current;
+    // Shared record so the creator gets a gold "fans went" ping (needs supabase/visits.sql; ignored until then).
+    void getSupabase().from('visits').upsert({ video_id: n.videoId }, { onConflict: 'user_id,video_id', ignoreDuplicates: true }).then(() => undefined, () => undefined);
     hide(n.id, { been: cap([...(cur.been ?? []), n.videoId!]) });
     setThanks('Nice! Marked as been there.');
     setTimeout(() => setThanks(null), 2500);
@@ -247,11 +310,12 @@ export default function Notifications({ compact = false }: { compact?: boolean }
   const size = compact ? 'h-8 w-8' : 'h-9 w-9';
 
   const row = (n: Note, isNew: boolean) => (
-    <li key={n.id} className={`flex gap-2.5 px-3.5 py-3 border-b border-ink/5 last:border-0 ${isNew ? 'bg-[#FFFBEA]' : ''}`}>
+    <li key={n.id} className="flex gap-2.5 px-3.5 py-3 border-b border-ink/5 last:border-0"
+      style={{ background: isNew ? (isFan(n.kind) ? '#FFF6D6' : '#EAF6FC') : undefined, boxShadow: `inset 3px 0 0 ${isFan(n.kind) ? GOLD : BLUE}` }}>
       <Icon n={n} />
       <div className="min-w-0 flex-1">
         <p className="text-[13.5px] font-bold leading-snug text-ink">{n.text}</p>
-        <p className="mt-0.5 text-[11.5px] font-semibold text-ink/55">{n.dash ? 'Dash · ' : ''}{timeAgo(n.at)}</p>
+        <p className="mt-0.5 text-[11.5px] font-semibold text-ink/55">{isFan(n.kind) ? 'Fans · ' : n.dash ? 'Dash · ' : ''}{timeAgo(n.at)}</p>
         {(n.href || n.kind === 'been') && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {n.href && (
@@ -267,7 +331,7 @@ export default function Notifications({ compact = false }: { compact?: boolean }
           </div>
         )}
       </div>
-      {isNew && <span aria-hidden="true" className="mt-3 h-2 w-2 shrink-0 rounded-full bg-ice" />}
+      {isNew && <span aria-hidden="true" className="mt-3 h-2 w-2 shrink-0 rounded-full" style={{ background: isFan(n.kind) ? '#E0A800' : BLUE }} />}
     </li>
   );
 
@@ -290,6 +354,10 @@ export default function Notifications({ compact = false }: { compact?: boolean }
           className="fixed left-2 right-2 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[370px] max-h-[75vh] overflow-y-auto rounded-2xl bg-white shadow-[0_12px_32px_rgba(19,41,58,.22)] ring-1 ring-black/5">
           <div className="sticky top-0 z-10 flex items-center border-b border-ink/10 bg-white px-3.5 py-2.5">
             <h2 className="text-[15px] font-black text-ink">Pings</h2>
+            <span className="ml-3 flex items-center gap-2.5 text-[11px] font-extrabold text-ink/60" aria-hidden="true">
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: BLUE }} />App</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: '#E0A800' }} />Fans</span>
+            </span>
             {fresh.length > 0 && <button type="button" onClick={markAll} className="ml-auto text-[12px] font-extrabold text-glacier hover:underline">Mark all read</button>}
           </div>
           {thanks && <p role="status" className="bg-sun/30 px-3.5 py-2 text-[12.5px] font-extrabold text-ink">{thanks}</p>}
