@@ -77,7 +77,7 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
 
   if (loaded && !ready) {
     return (
-      <section className="card p-4 mb-6">
+      <section className="card p-4 mb-6 scroll-mt-20" data-tour="referrals">
         <h2 className="text-lg font-semibold">Your referral codes</h2>
         <p className="text-sm text-gray-500 mt-1">Referral codes aren’t switched on yet. The site owner needs to run <code>supabase/referrals.sql</code> once.</p>
       </section>
@@ -91,7 +91,7 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
   const sum = (k: 'd1' | 'd7' | 'd30' | 'total') => stats.reduce((n, s) => n + s[k], 0);
 
   return (
-    <section className="card p-4 mb-6" aria-label="Referral codes">
+    <section className="card p-4 mb-6 scroll-mt-20" aria-label="Referral codes" data-tour="referrals">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">Your referral codes</h2>
         <span className="text-xs text-gray-500">{codes.length}/{MAX_CODES} used</span>

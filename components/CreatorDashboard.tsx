@@ -254,8 +254,8 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             </div>
             <button onClick={signOut} className="text-xs text-gray-500 hover:text-gray-900">Sign out</button>
           </div>
-          <button onClick={sync} disabled={syncing}
-            className="btn-sun w-full py-3 text-sm">
+          <button onClick={sync} disabled={syncing} data-tour="sync"
+            className="btn-sun w-full py-3 text-sm scroll-mt-24">
             {syncing ? 'Syncing…' : 'Sync Videos'}
           </button>
           {/* The result sits right under the button (it used to be at the bottom of this card, off screen on a phone, so a sync looked like it did nothing). */}
@@ -381,7 +381,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
                       </div>
                       <button title={v.featured ? 'Remove from top picks' : 'Add to top picks (max 3)'}
                         onClick={() => patch(v.id, { featured: !v.featured })}
-                        className={`text-lg leading-none ${v.featured ? 'text-amber-400' : 'text-gray-300 hover:text-amber-400'}`}>★</button>
+                        data-tour="star" className={`text-lg leading-none ${v.featured ? 'text-amber-400' : 'text-gray-300 hover:text-amber-400'}`}>★</button>
                     </div>
                     <p className="text-xs text-gray-500 mt-1 line-clamp-2">{v.caption}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
@@ -513,7 +513,7 @@ function GroupsPanel({ ready, groups, onCreate, onRename, onDelete, onSetPublic 
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   return (
-    <section className="card p-5 mb-8" aria-labelledby="groups-heading">
+    <section className="card p-5 mb-8 scroll-mt-20" aria-labelledby="groups-heading" data-tour="groups">
       <h2 id="groups-heading" className="text-xl font-semibold">Your groups</h2>
       <p className="text-sm text-gray-600 mt-1">
         Bundle your spots into groups like <em>Date night</em> or <em>Best tacos</em>. Public groups show on your page; private ones only you can see.

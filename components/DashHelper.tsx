@@ -26,6 +26,26 @@ const STEPS: Step[] = ['first-save', 'five-spots', 'fan-club', 'curator'];
 // Platinum missions (creators, after gold).
 const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-group', 'recruiter'];
 const GOLD_SEEN = 'povgo_dash_gold_seen';
+// "Show me" on a Platinum mission: scroll the dashboard to the part that mission is about.
+const SCROLL_KEY = 'povgo_dash_scroll';
+const SCROLL_TARGET: Record<CreatorStep, { sel: string; block: ScrollLogicalPosition }> = {
+  'on-the-map': { sel: '[data-tour="sync"]', block: 'center' },
+  'top-3-set': { sel: '[data-tour="star"]', block: 'center' },
+  'first-group': { sel: '[data-tour="groups"]', block: 'start' },
+  'recruiter': { sel: '[data-tour="referrals"]', block: 'start' },
+};
+/** Scroll to it and flash a yellow ring so it is obvious where to look. Returns false until the part is on the page. */
+function scrollToStep(step: CreatorStep): boolean {
+  const t = SCROLL_TARGET[step];
+  const el = document.querySelector(t.sel) as HTMLElement | null;
+  if (!el) return false;
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: t.block });
+  try {
+    el.animate([{ boxShadow: '0 0 0 4px #FFD23F' }, { boxShadow: '0 0 0 4px #FFD23F', offset: 0.7 }, { boxShadow: '0 0 0 0 rgba(255,210,63,0)' }], { duration: 2400 });
+  } catch { /* old browser: the scroll is enough */ }
+  return true;
+}
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
 const DONE_META = 'dash_helper_done';
 const DONE_LOCAL = 'povgo_dash_helper_done';
@@ -36,7 +56,7 @@ function mission(step: Step | CreatorStep, saves: number) {
   switch (step) {
     case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one. Don’t worry, you can hide any videos you don’t want on your map.' };
     case 'top-3-set': return { title: 'Pick your Top 3', how: 'On your dashboard, tap the ★ on 3 videos to make them your top picks.' };
-    case 'first-group': return { title: 'Create your first Group', how: 'On your dashboard, type a name under Groups (like "Best tacos") and tap + Add group. Fans see it on your page.' };
+    case 'first-group': return { title: 'Create your first Group', how: 'On your dashboard, type a name under "Your Groups" (like "Best tacos") and tap + Add group. Fans see it on your page.' };
     case 'recruiter': return { title: 'Bring in your first referral', how: 'Make a referral code on your dashboard, tap Copy link and share it. When someone signs up with it, you’ve got it.' };
     case 'first-save': return { title: 'Save your first spot', how: 'Tap any pin to open a spot, then tap ♡ Save and pick a group.' };
     case 'five-spots': return { title: `Save ${more} more spot${more === 1 ? '' : 's'}`, how: `Keep saving spots you'd actually go to. ${more} to go for 5 Spots!` };
@@ -124,6 +144,22 @@ export default function DashHelper() {
     const t = setInterval(() => setPanel(Boolean(document.querySelector('#pubRight.show'))), 500);
     return () => clearInterval(t);
   }, []);
+
+  // Arrived on the dashboard from "Show me" elsewhere: the page loads its data first, so keep looking for a few seconds.
+  useEffect(() => {
+    if (!pathname.startsWith('/dashboard')) return;
+    let want: string | null = null;
+    try { want = sessionStorage.getItem(SCROLL_KEY); } catch { /* private mode */ }
+    if (!want || !(want in SCROLL_TARGET)) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      if (scrollToStep(want as CreatorStep) || ++tries > 25) {
+        clearInterval(t);
+        try { sessionStorage.removeItem(SCROLL_KEY); } catch { /* private mode */ }
+      }
+    }, 400);
+    return () => clearInterval(t);
+  }, [pathname]);
 
   const levelOneDone = step === null;
   // Which card shows: fans get gold and Dash retires; creators get gold, then the Platinum missions, then platinum.
@@ -231,7 +267,13 @@ export default function DashHelper() {
   const showMe = () => {
     setExpanded(false); setIntro(false);
     if (!onLevel2) { window.dispatchEvent(new Event('povgo:tour-start')); return; }
-    if (!pathname.startsWith('/dashboard')) window.location.href = '/dashboard';
+    if (!cur) return;
+    if (!pathname.startsWith('/dashboard')) {
+      try { sessionStorage.setItem(SCROLL_KEY, cur); } catch { /* private mode */ }
+      window.location.href = '/dashboard';
+      return;
+    }
+    scrollToStep(cur as CreatorStep);
   };
 
   if (!expanded) {
