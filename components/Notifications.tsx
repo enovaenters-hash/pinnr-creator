@@ -64,7 +64,7 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
     type V = { id: string; place_name: string | null; address: string | null; created_at: string; creators: { tiktok_username: string; display_name: string | null; avatar_url: string | null; hidden?: boolean } | null };
     for (const v of (vids ?? []) as unknown as V[]) {
       if (!v.creators || v.creators.hidden) continue;
-      const who = v.creators.display_name || `@${v.creators.tiktok_username}`;
+      const who = `@${v.creators.tiktok_username}`; // Pings name creators by their TikTok handle
       notes.push({
         id: `new:${v.id}`, kind: 'new-spot', at: v.created_at, videoId: v.id,
         text: `${who} pinned a new spot: ${v.place_name || v.address || 'a new place'}`,
