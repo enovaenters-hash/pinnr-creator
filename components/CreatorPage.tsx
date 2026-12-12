@@ -11,6 +11,7 @@ import CreatorVideos from '@/components/CreatorVideos';
 import PublicCollections from '@/components/PublicCollections';
 import { shareCurrentUrl } from '@/lib/brand';
 import { markShared } from '@/lib/achievements';
+import { linkIcon, normalizeUrl, type CreatorLink } from '@/lib/links';
 
 type Top = Pick<Video, 'id' | 'place_name' | 'address' | 'category' | 'cover_url' | 'video_url' | 'lat' | 'featured' | 'posted_at'>;
 const FIELDS = 'id, place_name, address, category, cover_url, video_url, lat, featured, posted_at';
@@ -35,6 +36,7 @@ export default function CreatorPage({ handle }: { handle: string }) {
   const [copied, setCopied] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
+  const [links, setLinks] = useState<CreatorLink[]>([]);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -51,6 +53,9 @@ export default function CreatorPage({ handle }: { handle: string }) {
         setFollowing(Boolean(f));
       }
       document.title = `@${c.tiktok_username}'s Top 3 · POVGo`;
+      // Their own links (socials, tip jar). Quietly nothing until supabase/creator-links.sql has been run.
+      supabase.from('creator_links').select('id, label, url, position').eq('creator_id', c.id).order('position').order('created_at')
+        .then(({ data }) => setLinks(((data ?? []) as CreatorLink[]).filter((l) => normalizeUrl(l.url))));
 
       // Top picks first (newest first); fill any empty slots with the newest mapped videos.
       const { data: picks } = await supabase.from('videos').select(FIELDS)
@@ -162,6 +167,19 @@ export default function CreatorPage({ handle }: { handle: string }) {
 
           {creator?.bio && (
             <p className="-mt-1 mb-4 text-sm sm:text-base font-bold text-gray-700 whitespace-pre-line break-words">{creator.bio}</p>
+          )}
+
+          {links.length > 0 && (
+            <ul className="mb-4 flex flex-wrap gap-2" aria-label={`${name}'s links`}>
+              {links.map((l) => (
+                <li key={l.id}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[13px] font-extrabold text-ink shadow-[0_2px_8px_rgba(19,41,58,.1)] ring-1 ring-black/5 hover:bg-frost">
+                    <span aria-hidden="true">{linkIcon(l.url)}</span><span className="truncate">{l.label}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           )}
 
           {/* Top 3, one row, fit to width */}

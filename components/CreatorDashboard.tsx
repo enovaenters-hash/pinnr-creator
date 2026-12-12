@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import VideoEditForm from '@/components/VideoEditForm';
 import ConnectedAccounts from '@/components/ConnectedAccounts';
 import ReferralPanel from '@/components/ReferralPanel';
+import CreatorLinks from '@/components/CreatorLinks';
 import ImportCollections from '@/components/ImportCollections';
 import { NotConfigured, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
 import SiteNav from '@/components/SiteNav';
@@ -323,6 +324,9 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             {creator?.last_synced_at ? `Last synced ${new Date(creator.last_synced_at).toLocaleString()}` : 'Never synced — tap Sync Videos to pull your latest TikToks. Don’t worry, you can hide any videos you don’t want on your map.'}
           </p>
         </section>
+
+        {/* Links: socials and payment links shown on the public page */}
+        <CreatorLinks creatorId={creator.id} />
 
         {/* Groups */}
         <GroupsPanel handle={creator?.tiktok_username ?? ''} ready={groupsReady} groups={groups} onCreate={createGroup}
