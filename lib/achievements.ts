@@ -2,9 +2,11 @@
 // Card art lives in /public/achievements/<id>-dash.webp and <id>-dot.webp (title and subtext are baked in;
 // they are repeated here for alt text). Fan achievements show Dash, creator achievements show Dot.
 
+import { getSupabase } from '@/lib/supabase';
+
 export type AchievementId =
   | 'welcome' | 'first-save' | 'five-spots' | 'fan-club' | 'curator' | 'connector'
-  | 'on-the-map' | 'top-3-set' | 'first-group' | 'first-fan-save' | 'recruiter' | 'top-pick' | 'certified-star';
+  | 'on-the-map' | 'top-3-set' | 'first-group' | 'shared' | 'first-fan-save' | 'recruiter' | 'top-pick' | 'certified-star';
 
 export interface Achievement {
   id: AchievementId;
@@ -35,6 +37,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'on-the-map', title: 'On the Map', sub: "You're live! Fans can find you now.", side: 'creator', live: true },
   { id: 'top-3-set', title: 'Top 3 Set!', sub: 'Your page is looking fire!', side: 'creator', live: true },
   { id: 'first-group', title: 'First Group', sub: 'Your first group is live!!', side: 'creator', live: true },
+  // Shared a group link or their whole map (Share on the dashboard). Counted when they tap Share; see markShared().
+  { id: 'shared', title: 'Shared!', sub: 'Your map is out in the world!', side: 'creator', live: true },
   // Taken out of the Platinum missions (owner, Dec 8).
   { id: 'first-fan-save', title: 'First Fan Save', sub: 'Someone saved your spot!', side: 'creator', live: false },
   { id: 'recruiter', title: 'Recruiter', sub: "Your first referral, let's gooo", side: 'creator', live: true },
@@ -50,6 +54,23 @@ export const achievementImage = (a: Achievement) =>
  * Bumping the version resets everyone (the old key is simply ignored).
  */
 export const SEEN_KEY = 'achievements_seen_v2';
+
+/** "Shared!": remembered in auth user metadata (so it holds across devices) and in this browser. */
+export const SHARED_KEY = 'povgo_shared_v1';
+export const sharedLocal = (uid: string) => { try { return localStorage.getItem(`${SHARED_KEY}:${uid}`) === '1'; } catch { return false; } };
+
+/** A creator tapped Share on a group or on their whole map: count it, and ask for an achievements check right away. */
+export async function markShared() {
+  try {
+    const sb = getSupabase();
+    const { data } = await sb.auth.getSession();
+    const u = data.session?.user;
+    if (!u) return;
+    try { localStorage.setItem(`${SHARED_KEY}:${u.id}`, '1'); } catch { /* private mode */ }
+    window.dispatchEvent(new Event('povgo:achievements-check'));
+    if (!u.user_metadata?.[SHARED_KEY]) await sb.auth.updateUser({ data: { [SHARED_KEY]: true } });
+  } catch { /* the local copy still counts */ }
+}
 
 /**
  * Fresh start (owner, Dec 6, 2026, 9:20 PM Phoenix): only activity from this moment counts.
