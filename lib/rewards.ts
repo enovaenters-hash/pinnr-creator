@@ -59,7 +59,7 @@ export type BoardRow = {
   prize: string; starts_at: string; ends_at: string | null; live: boolean;
   target_label: string | null; target_video: string | null; target_url: string | null;
   target_lat: number | null; target_lng: number | null; progress: number;
-  won: boolean; won_at: string | null; sent_at: string | null; claim_how: string | null;
+  won: boolean; won_at: string | null; sent_at: string | null; claim_how: string | null; claimed_at?: string | null;
 };
 
 /** Steps needed for this reward (yes/no actions need 1). */

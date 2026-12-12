@@ -10,6 +10,7 @@ import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
 import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
 import RewardsMap from '@/components/RewardsMap';
+import { claimReward } from '@/components/RewardsWatcher';
 
 const HERE_M = 150; // how close counts as "you're here"
 const NEAR_DEG = 0.015; // ~1.6 km box of nearby spots
@@ -68,6 +69,17 @@ export default function CheckinPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   const [rewards, setRewards] = useState<BoardRow[]>([]);
+  const [claimMsg, setClaimMsg] = useState<Record<string, { text: string; ok: boolean }>>({});
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const claim = useCallback(async (r: BoardRow) => {
+    setClaiming(r.id);
+    const res = await claimReward(r);
+    setClaiming(null);
+    setClaimMsg((m) => ({ ...m, [r.id]: res }));
+    const { data: board } = await getSupabase().rpc('rewards_board');
+    setRewards(((board ?? []) as BoardRow[]).filter((x) => x.live || x.won));
+    return res;
+  }, []);
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
   const layer = useRef<Leaflet.LayerGroup | null>(null);
@@ -87,7 +99,7 @@ export default function CheckinPage() {
         .not('lat', 'is', null).order('posted_at', { ascending: false }).limit(400),
       uid ? sb.from('follows').select('creator_id').eq('user_id', uid) : Promise.resolve({ data: [] }),
     ]);
-    const vs = ((vids.data ?? []) as unknown as V[]).filter((v) => v.creators && !v.creators.hidden);
+    const vs = ((vids.data ?? []) as unknown as V[]).filter((v) => v.creators && !v.creators.hidden && Number.isFinite(v.lat) && Number.isFinite(v.lng));
     const ps = toPlaces(vs, pos);
     // Live rewards (and ones you've won). Reward places from a Google Maps link show up even with no POVs yet.
     const { data: board } = await sb.rpc('rewards_board');
@@ -307,13 +319,18 @@ export default function CheckinPage() {
                         <p className="mt-1 text-[15px] font-black leading-tight">{r.title}</p>
                         <p className="text-[13px] font-bold text-ink/80">First {r.winners_max} to {actionPhrase(r.action, r.threshold, r.target_label).replace(/^./, (c) => c.toLowerCase())} win: <span className="font-black text-ink">{r.prize}</span></p>
                         {r.won ? (
-                          <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">See how to claim</Link>
+                          <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">{r.claimed_at ? 'Claim sent · see steps' : 'See how to claim'}</Link>
                         ) : (
                           <div className="mt-2 flex items-center gap-2">
                             <div className="h-2 flex-1 overflow-hidden rounded-full bg-white" aria-hidden="true"><div className="h-full rounded-full bg-ink" style={{ width: `${(have / goal) * 100}%` }} /></div>
                             <span className="text-[11.5px] font-extrabold text-ink/70">{have} of {goal}</span>
                           </div>
                         )}
+                        {!r.sent_at && !r.claimed_at && (r.won || left > 0) && (
+                          <button type="button" onClick={() => claim(r)} disabled={claiming === r.id}
+                            className="mt-2 w-full rounded-full bg-sun py-1.5 text-[13.5px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">{claiming === r.id ? 'Checking…' : 'Claim reward'}</button>
+                        )}
+                        {claimMsg[r.id] && <p role="status" className={`mt-1.5 text-[12.5px] font-bold ${claimMsg[r.id].ok ? 'text-green-800' : 'text-ink/75'}`}>{claimMsg[r.id].text}</p>}
                         {!r.won && r.action === 'visit_spot' && <p className="mt-1.5 text-[12px] font-bold text-ink/70">{here ? (place.videos.length ? 'Credit a creator below to check in and count it.' : 'Tap Check in here to count it.') : 'Check in when you’re here to count it.'}</p>}
                       </div>
                     );
@@ -360,7 +377,7 @@ export default function CheckinPage() {
                   </ul>
                 </section>
               )}
-              {rewards.length > 0 && <RewardsMap rows={rewards} me={me} height={220} />}
+              {rewards.length > 0 && <RewardsMap rows={rewards} me={me} height={220} onClaim={claim} />}
               <button type="button" onClick={findMe} className="w-full text-center text-sm font-extrabold text-glacier">{finding ? 'Updating…' : 'Update my location'}</button>
             </>
           )}

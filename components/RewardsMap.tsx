@@ -21,12 +21,18 @@ function giftPin(size: number, won: boolean) {
  * Map of every live reward that has a place (a POVGo spot or a Google Maps place), plus ones you've won.
  * Tap a gift pin for the terms and prize. Optional `me` adds your blue dot. Hidden when no reward has a place.
  */
-export default function RewardsMap({ rows, me, height = 260, onPick }: {
+export default function RewardsMap({ rows, me, height = 260, onPick, onClaim }: {
   rows: BoardRow[]; me?: [number, number] | null; height?: number; onPick?: (lat: number, lng: number) => void;
+  /** The Claim reward button in a popup. Returns the message to show under it. */
+  onClaim?: (r: BoardRow) => Promise<{ ok: boolean; text: string }>;
 }) {
   const [pts, setPts] = useState<Pt[] | null>(null);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
+  // Keep a popup open (with its claim result) when the rewards reload after a claim.
+  const openKey = useRef<string | null>(null);
+  const msgs = useRef<Record<string, { ok: boolean; text: string }>>({});
+  const rebuilding = useRef(false);
 
   // Places for rewards tied to a POVGo video come from that video.
   useEffect(() => {
@@ -61,7 +67,10 @@ export default function RewardsMap({ rows, me, height = 260, onPick }: {
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map.current);
       }
       const m = map.current;
+      rebuilding.current = true;
       m.eachLayer((l) => { if (!(l instanceof L.TileLayer)) m.removeLayer(l); });
+      rebuilding.current = false;
+      let reopen: Leaflet.Marker | null = null;
       const bounds: [number, number][] = [];
       // One pin per place: rewards within 40 m of each other share it.
       const groups: Pt[][] = [];
@@ -75,7 +84,12 @@ export default function RewardsMap({ rows, me, height = 260, onPick }: {
         return `<div style="padding:6px 0;border-top:1px solid #13293A14"><div style="font-size:11px;font-weight:900;letter-spacing:.04em;color:#13293A99">🎁 ${p.r.won ? 'YOU WON' : left ? `${left} OF ${p.r.winners_max} LEFT` : 'ALL WON'}</div>`
           + `<div style="font-size:14px;font-weight:900;color:#13293A;margin-top:2px">${esc(p.r.title)}</div>`
           + `<div style="font-size:12.5px;font-weight:700;color:#13293Acc;margin-top:2px">${esc(terms)}: <b>${esc(p.r.prize)}</b></div>`
-          + (p.r.won ? '<div style="margin-top:4px;font-size:12.5px"><a href="/rewards#prizes" style="font-weight:800;color:#1C7FB0">How to claim</a></div>' : '') + '</div>';
+          + (p.r.won ? '<div style="margin-top:4px;font-size:12.5px"><a href="/rewards#prizes" style="font-weight:800;color:#1C7FB0">How to claim</a></div>' : '')
+          + (msgs.current[p.r.id] ? `<div role="status" style="margin-top:4px;font-size:12px;font-weight:800;color:${msgs.current[p.r.id].ok ? '#166534' : '#13293Acc'}">${esc(msgs.current[p.r.id].text)}</div>` : '')
+          + (onClaim && !p.r.sent_at && !p.r.claimed_at && (p.r.won || left > 0) && !msgs.current[p.r.id]?.ok
+            ? `<button type="button" data-claim="${esc(p.r.id)}" style="margin-top:6px;width:100%;border:0;border-radius:999px;background:#FFD23F;color:#13293A;font-weight:800;font-size:13px;padding:6px 10px;box-shadow:0 2px 0 #E0B41C;cursor:pointer">Claim reward</button><div data-claim-msg="${esc(p.r.id)}" role="status" style="margin-top:4px;font-size:12px;font-weight:700;color:#13293Acc"></div>`
+            : p.r.claimed_at && !p.r.sent_at ? '<div style="margin-top:4px;font-size:12px;font-weight:800;color:#1C7FB0">Claim sent</div>' : '')
+          + '</div>';
       };
       for (const g of groups) {
         const p = g[0];
@@ -91,18 +105,40 @@ export default function RewardsMap({ rows, me, height = 260, onPick }: {
           title: g.map((x) => x.r.title).join(', '),
         }).bindPopup(html, { maxWidth: 260 }).addTo(m);
         if (onPick) mk.on('click', () => onPick(p.lat, p.lng));
+        const key = `${p.lat},${p.lng}`;
+        mk.on('popupopen', () => { openKey.current = key; });
+        mk.on('popupclose', () => { if (!rebuilding.current) openKey.current = null; });
+        if (openKey.current === key) reopen = mk;
         bounds.push([p.lat, p.lng]);
       }
+      // Claim buttons inside popups.
+      m.off('popupopen');
+      m.on('popupopen', (e: Leaflet.PopupEvent) => {
+        const box = e.popup.getElement();
+        box?.querySelectorAll<HTMLButtonElement>('button[data-claim]').forEach((b) => {
+          b.onclick = async () => {
+            const r = pts.find((x) => x.r.id === b.dataset.claim)?.r;
+            if (!r || !onClaim) return;
+            b.disabled = true; b.textContent = r.won ? 'Claiming…' : 'Checking…';
+            const res = await onClaim(r);
+            msgs.current[r.id] = res;
+            const msg = box.querySelector<HTMLElement>(`[data-claim-msg="${b.dataset.claim}"]`);
+            if (msg) { msg.textContent = res.text; msg.style.color = res.ok ? '#166534' : '#13293Acc'; }
+            b.textContent = res.ok ? 'Done ✓' : 'Claim reward'; b.disabled = res.ok;
+          };
+        });
+      });
       if (me) {
         L.marker(me, { icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div class="rw-me"><span></span></div>' }), zIndexOffset: 2000, interactive: false }).addTo(m);
         bounds.push(me);
       }
-      if (bounds.length === 1) m.setView(bounds[0], 15);
+      if (reopen) { (reopen as Leaflet.Marker).openPopup(); }
+      else if (bounds.length === 1) m.setView(bounds[0], 15);
       else m.fitBounds(L.latLngBounds(bounds).pad(0.25), { maxZoom: 16 });
       setTimeout(() => m.invalidateSize(), 60);
     })();
     return () => { alive = false; };
-  }, [pts, me, onPick]);
+  }, [pts, me, onPick, onClaim]);
   useEffect(() => () => { map.current?.remove(); map.current = null; }, []);
 
   if (!pts || !pts.length) return null;

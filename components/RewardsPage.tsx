@@ -6,7 +6,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
-import { checkRewards } from '@/components/RewardsWatcher';
+import { checkRewards, claimReward } from '@/components/RewardsWatcher';
 import RewardsMap from '@/components/RewardsMap';
 
 const CHECKIN_METERS = 150;
@@ -27,7 +27,8 @@ export default function RewardsPage() {
   const [rows, setRows] = useState<BoardRow[] | null>(null);
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
   const [check, setCheck] = useState<{ busy: boolean; text: string | null; ok?: boolean }>({ busy: false, text: null });
-
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [claimMsg, setClaimMsg] = useState<Record<string, { text: string; ok: boolean }>>({});
   const load = useCallback(async () => {
     if (!supabaseConfigured) return;
     const sb = getSupabase();
@@ -38,6 +39,15 @@ export default function RewardsPage() {
     const { data, error } = await sb.rpc('rewards_board');
     setRows(error ? [] : ((data ?? []) as BoardRow[]));
   }, []);
+
+  const claim = useCallback(async (r: BoardRow) => {
+    setClaiming(r.id);
+    const res = await claimReward(r);
+    setClaiming(null);
+    setClaimMsg((m) => ({ ...m, [r.id]: res }));
+    load();
+    return res;
+  }, [load]);
 
   useEffect(() => {
     load();
@@ -114,12 +124,17 @@ export default function RewardsPage() {
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-sun px-2.5 py-0.5 text-[11px] font-black">WON</span>
                     <p className="font-black">{r.title}</p>
-                    <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${r.sent_at ? 'bg-green-100 text-green-800' : 'bg-frost text-glacier'}`}>{r.sent_at ? 'Sent ✓' : 'To claim'}</span>
+                    <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${r.sent_at ? 'bg-green-100 text-green-800' : 'bg-frost text-glacier'}`}>{r.sent_at ? 'Sent ✓' : r.claimed_at ? 'Claim sent' : 'To claim'}</span>
                   </div>
                   <p className="mt-1 text-[15px] font-extrabold">{r.prize}</p>
                   <p className="mt-3 text-[11px] font-black tracking-wide text-ink/55">HOW TO CLAIM</p>
                   <p className="whitespace-pre-line rounded-2xl bg-frost px-3.5 py-2.5 text-sm font-bold leading-snug">{r.claim_how}</p>
-                  {r.won_at && <p className="mt-2 text-xs text-gray-500">Won {new Date(r.won_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</p>}
+                  {!r.sent_at && !r.claimed_at && (
+                    <button type="button" onClick={() => claim(r)} disabled={claiming === r.id}
+                      className="mt-3 w-full rounded-full bg-sun py-2 text-[14px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">{claiming === r.id ? 'Claiming…' : 'Claim reward'}</button>
+                  )}
+                  {claimMsg[r.id] && <p role="status" className={`mt-2 text-[13px] font-bold ${claimMsg[r.id].ok ? 'text-green-800' : 'text-ink/75'}`}>{claimMsg[r.id].text}</p>}
+                  {r.won_at && <p className="mt-2 text-xs text-gray-500">Won {new Date(r.won_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}{r.claimed_at && !r.sent_at ? ` · claim sent ${new Date(r.claimed_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : ''}</p>}
                 </div>
               ))}
             </section>
@@ -135,7 +150,7 @@ export default function RewardsPage() {
             </section>
           )}
 
-          {signedIn && rows && rows.length > 0 && <RewardsMap rows={rows} />}
+          {signedIn && rows && rows.length > 0 && <RewardsMap rows={rows} onClaim={claim} />}
 
           {signedIn && rows !== null && (
             <section className="space-y-3">
@@ -164,6 +179,11 @@ export default function RewardsPage() {
                       </div>
                       <span className="text-xs font-extrabold text-ink/70">{have} of {goal}</span>
                     </div>
+                    <button type="button" onClick={() => claim(r)} disabled={claiming === r.id || !left}
+                      className={`mt-3 w-full rounded-full py-2 text-[14px] font-extrabold ${left ? 'bg-sun text-ink shadow-[0_2px_0_#E0B41C]' : 'bg-gray-100 text-gray-400'}`}>
+                      {claiming === r.id ? 'Checking…' : left ? 'Claim reward' : 'All prizes taken'}
+                    </button>
+                    {claimMsg[r.id] && <p role="status" className={`mt-2 text-[13px] font-bold ${claimMsg[r.id].ok ? 'text-green-800' : 'text-ink/75'}`}>{claimMsg[r.id].text}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                       {r.ends_at && <span>Ends {new Date(r.ends_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>}
                       {r.audience !== 'all' && <span>{r.audience === 'fans' ? 'Fans only' : 'Creators only'}</span>}

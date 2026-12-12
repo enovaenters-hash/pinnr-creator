@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { onProgress } from '@/lib/achievements';
+import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
 
 type Win = { reward_id: string; title: string; prize: string; claim_how: string; won_at: string };
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
@@ -18,7 +19,48 @@ export async function checkRewards(): Promise<Win[]> {
   const { data, error } = await sb.rpc('check_my_rewards');
   if (error || !data?.length) return [];
   window.dispatchEvent(new Event('povgo:rewards-changed'));
+  // The watcher shows Dash's "You won!" card for these, whoever asked.
+  window.dispatchEvent(new CustomEvent('povgo:rewards-won', { detail: data }));
   return data as Win[];
+}
+
+const here = (): Promise<[number, number]> => new Promise((ok, no) => {
+  if (!('geolocation' in navigator)) { no(new Error('nogeo')); return; }
+  navigator.geolocation.getCurrentPosition((p) => ok([p.coords.latitude, p.coords.longitude]), (e) => no(e), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
+});
+
+/**
+ * The "Claim reward" button.
+ *  - Already won: records the claim (admin sees it) and points to the How to claim steps.
+ *  - Not yet: tries to win it now (visit rewards check your location first) or says what's left.
+ */
+export async function claimReward(r: BoardRow): Promise<{ ok: boolean; text: string }> {
+  const sb = getSupabase();
+  if (r.won) {
+    await sb.rpc('claim_prize', { p_reward: r.id });
+    window.dispatchEvent(new Event('povgo:rewards-changed'));
+    return { ok: true, text: 'Claim sent! Follow the How to claim steps for your prize.' };
+  }
+  if (Number(r.winners) >= r.winners_max) return { ok: false, text: 'All the prizes for this one are taken.' };
+  if (r.action === 'visit_spot') {
+    let pos: [number, number];
+    try { pos = await here(); } catch (e) {
+      return { ok: false, text: (e as GeolocationPositionError)?.code === 1 ? 'Turn on location for POVGo to claim a visit reward.' : 'Couldn’t find your location. Try again.' };
+    }
+    if (r.target_video) await sb.rpc('credit_visit', { p_video: r.target_video, p_lat: pos[0], p_lng: pos[1] });
+    else await sb.rpc('reward_check_in', { lat: pos[0], lng: pos[1] });
+  }
+  const wins = await checkRewards();
+  if (wins.some((w) => w.reward_id === r.id)) return { ok: true, text: 'You won! 🎉' };
+  // Not yet: say what's left.
+  const { data } = await sb.rpc('rewards_board');
+  const now = ((data ?? []) as BoardRow[]).find((x) => x.id === r.id) ?? r;
+  if (now.won) return { ok: true, text: 'You won! 🎉' };
+  if (Number(now.winners) >= now.winners_max) return { ok: false, text: 'So close! All the prizes were just taken.' };
+  const goal = goalOf(now); const have = Math.min(now.progress, goal);
+  const todo = actionPhrase(now.action, now.threshold, now.target_label);
+  if (now.action === 'visit_spot') return { ok: false, text: `You need to be at ${now.target_label || 'the spot'} to claim this. Check in when you’re there.` };
+  return { ok: false, text: goal > 1 ? `Not yet: you’re at ${have} of ${goal}. ${todo} to claim it.` : `Not yet. ${todo} to claim it.` };
 }
 
 /**
@@ -33,7 +75,7 @@ export default function RewardsWatcher() {
   const run = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
-    try { const w = await checkRewards(); if (w.length) setQueue((q) => [...q, ...w]); } finally { busy.current = false; }
+    try { await checkRewards(); } finally { busy.current = false; }
   }, []);
 
   useEffect(() => {
@@ -42,6 +84,11 @@ export default function RewardsWatcher() {
     const off = onProgress(() => { run(); });
     const onVis = () => { if (document.visibilityState === 'visible') run(); };
     const onCheck = () => { setTimeout(run, 800); };
+    const onWon = (e: Event) => {
+      const w = ((e as CustomEvent<Win[]>).detail ?? []);
+      setQueue((q) => [...q, ...w.filter((x) => !q.some((y) => y.reward_id === x.reward_id))]);
+    };
+    window.addEventListener('povgo:rewards-won', onWon);
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('povgo:achievements-check', onCheck);
     window.addEventListener('povgo:rewards-check', onCheck);
@@ -50,6 +97,7 @@ export default function RewardsWatcher() {
     return () => {
       off(); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('povgo:achievements-check', onCheck); window.removeEventListener('povgo:rewards-check', onCheck);
+      window.removeEventListener('povgo:rewards-won', onWon);
       clearInterval(t); sub.subscription.unsubscribe();
     };
   }, [run]);

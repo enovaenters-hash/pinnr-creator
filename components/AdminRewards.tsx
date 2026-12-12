@@ -11,7 +11,7 @@ type Reward = {
   target_lat: number | null; target_lng: number | null; target_url: string | null; threshold: number; winners_max: number; audience: 'all' | 'fans' | 'creators';
   prize: string; claim_how: string; starts_at: string; ends_at: string | null; active: boolean; created_at: string;
 };
-type Winner = { reward_id: string; user_id: string; name: string | null; email: string | null; won_at: string; sent_at: string | null };
+type Winner = { reward_id: string; user_id: string; name: string | null; email: string | null; won_at: string; sent_at: string | null; claimed_at?: string | null };
 type Creator = { id: string; tiktok_username: string; display_name: string | null };
 type Spot = { id: string; place_name: string | null; address: string | null; creators: { tiktok_username: string } | null };
 
@@ -286,7 +286,7 @@ export default function AdminRewards() {
               </div>
               {ws.length > 0 && (
                 <table className="mt-3 w-full text-left text-sm">
-                  <thead><tr className="text-xs text-gray-500"><th className="py-1">#</th><th>Winner</th><th className="hidden sm:table-cell">Email</th><th>Won</th><th>Sent</th></tr></thead>
+                  <thead><tr className="text-xs text-gray-500"><th className="py-1">#</th><th>Winner</th><th className="hidden sm:table-cell">Email</th><th>Won</th><th>Claimed</th><th>Sent</th></tr></thead>
                   <tbody>
                     {ws.map((w, i) => (
                       <tr key={w.user_id} className="border-t border-gray-100">
@@ -294,6 +294,7 @@ export default function AdminRewards() {
                         <td className="font-bold">{w.name || 'Unnamed'}</td>
                         <td className="hidden sm:table-cell text-gray-600">{w.email}</td>
                         <td className="text-gray-600">{new Date(w.won_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
+                        <td className={w.claimed_at ? 'font-bold text-glacier' : 'text-gray-400'}>{w.claimed_at ? new Date(w.claimed_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet'}</td>
                         <td><input type="checkbox" aria-label={`Prize sent to ${w.name || 'winner'}`} checked={Boolean(w.sent_at)} onChange={(e) => markSent(w, e.target.checked)} /></td>
                       </tr>
                     ))}
