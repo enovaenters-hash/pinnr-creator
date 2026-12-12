@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import StarBadge from '@/components/StarBadge';
+import Notifications from '@/components/Notifications';
 
 export type NavActive = 'home' | 'login' | 'admin';
 
@@ -77,6 +78,7 @@ export default function NavLinks({ active, className = '', compact = false }: { 
         <span className={`${pill} invisible`} aria-hidden="true">Sign in</span>
       ) : (
         <>
+        <Notifications compact={compact} />
         <StarBadge compact={compact} />
         <div ref={box} className="relative z-[1300]">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Your account"
