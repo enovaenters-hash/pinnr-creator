@@ -105,7 +105,7 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
 
     // Gold pings: fans saving and visiting this creator's spots (last 14 days, one ping per spot and kind).
     const { data: rx, error: rxErr } = await sb.rpc('creator_reactions', { since: new Date(now - 14 * DAY).toISOString() });
-    type R = { video_id: string; place_name: string | null; saves: number; last_save_at: string | null; visits: number; last_visit_at: string | null };
+    type R = { video_id: string; place_name: string | null; saves: number; last_save_at: string | null; visits: number; last_visit_at: string | null; loved?: number };
     const fans = (n: number) => `${n} fan${n === 1 ? '' : 's'}`;
     if (!rxErr) {
       for (const r of (rx ?? []) as R[]) {
@@ -116,7 +116,7 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
         }
         if (Number(r.visits) > 0 && r.last_visit_at) {
           notes.push({ id: `fvisit:${r.video_id}:${r.last_visit_at}`, kind: 'fan-visit', at: r.last_visit_at, videoId: r.video_id,
-            text: `${fans(Number(r.visits))} went to ${place} after watching your POV`, href: `/?focus=${r.video_id}`, action: 'View spot' });
+            text: `${fans(Number(r.visits))} went to ${place} after watching your POV${Number(r.loved) > 0 ? ` · ${Number(r.loved)} loved it 🔥` : ''}`, href: `/?focus=${r.video_id}`, action: 'View spot' });
         }
       }
     } else {
