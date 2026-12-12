@@ -97,6 +97,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
         tone: 'ok',
       });
       await load();
+      window.dispatchEvent(new Event('povgo:achievements-check')); // count what the sync just added (e.g. On the Map) right away
     } catch (e) {
       setStatus({ text: (e as Error).message, tone: 'err' });
     } finally {
@@ -109,6 +110,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
       const r = await api(`/api/videos/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
       setVideos((vs) => vs.map((v) => (v.id === id ? r.video : v)));
       setStatus(r.warning ? { text: r.warning, tone: 'err' } : { text: 'Saved', tone: 'ok' });
+      window.dispatchEvent(new Event('povgo:achievements-check'));
       return !r.warning;
     } catch (e) {
       setStatus({ text: (e as Error).message, tone: 'err' });

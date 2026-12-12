@@ -40,7 +40,8 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<Ac
 
   if (creator.data) {
     const [pinned, featured, groups, fanSaves, codes, refs] = await Promise.all([
-      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null).gte('created_at', RESET_AT)),
+      // No RESET_AT here: a creator whose spots were already on the map when achievements were reset is live now, and can't add "new" ones by syncing.
+      count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).not('lat', 'is', null)),
       count(sb.from('videos').select('id', { count: 'exact', head: true }).eq('creator_id', uid).eq('featured', true)),
       count(sb.from('creator_groups').select('id', { count: 'exact', head: true }).eq('creator_id', uid).gte('created_at', RESET_AT)),
       sb.rpc('video_save_counts'),

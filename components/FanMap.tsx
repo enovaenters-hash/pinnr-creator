@@ -667,6 +667,35 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         const frame = $('pubRight').querySelector('iframe') as HTMLIFrameElement | null;
         frame?.contentWindow?.postMessage({ type, ...(value === undefined ? {} : { value }), 'x-tiktok-player': true }, 'https://www.tiktok.com');
       };
+      // Sound: keep it on while swiping. A new TikTok player can start muted (browsers only allow sound after a tap),
+      // so each one is asked to unmute as soon as it's ready. If it still reports muted, a "Tap for sound" pill appears.
+      // Muting in TikTok's own volume control turns this off (and is remembered in this browser) until sound is turned back on.
+      let soundOn = true;
+      try { if (localStorage.getItem('povgo_sound') === 'off') soundOn = false; } catch { /* private mode */ }
+      let ttMuted: boolean | null = null;  // what the player last reported (null = nothing yet)
+      let sawUnmuted = false, lastUnmuteAt = 0, soundTok = 0;
+      const saveSound = (on: boolean) => { soundOn = on; try { if (on) localStorage.removeItem('povgo_sound'); else localStorage.setItem('povgo_sound', 'off'); } catch { /* private mode */ } };
+      const hideSoundPill = () => { $('pubRight')?.querySelector('.soundpill')?.remove(); };
+      function showSoundPill() {
+        const rv = $('pubRight')?.querySelector('.rv');
+        if (!rv || rv.querySelector('.soundpill')) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'soundpill'; b.dataset.act = 'sound';
+        b.innerHTML = '<span aria-hidden="true">🔇</span> Tap for sound';
+        rv.appendChild(b);
+      }
+      /** Ask the current player to unmute, then check back: if it still says muted, show the pill. */
+      function wantSound(tries = 0) {
+        if (!soundOn) return;
+        const tok = soundTok;
+        lastUnmuteAt = Date.now();
+        ttSend('unMute');
+        setTimeout(() => {
+          if (tok !== soundTok || !soundOn || ttMuted === false) return;
+          if (tries < 1) wantSound(tries + 1);
+          else if (ttMuted === true) showSoundPill();
+        }, 900);
+      }
       function stepClip(dir: 1 | -1) {
         const total = allCreatorVids.length;
         if (total < 2) return;
@@ -685,6 +714,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         fly(p.lat, p.lon);
         const nextIdx = (gIdx + 1) % total, prevIdx = (gIdx - 1 + total) % total;
         curG = gIdx; ttState = -1;
+        ttMuted = null; sawUnmuted = false; soundTok++; hideSoundPill();
         const dirCls = swDir ? ` sw-${swDir}` : ''; swDir = '';
         // A solid pill sits over TikTok's own like / comment / share column (it cannot be hidden with a player setting),
         // and carries the up / down controls. With only one video there is nothing to swipe to, so it holds Directions.
@@ -779,6 +809,14 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         if (d.type === 'onPlayerReady' || d.type === 'onStateChange') {
           if (slowTimer) clearTimeout(slowTimer);
           $('pubRight').querySelector('.rslow')?.remove();
+        }
+        if (d.type === 'onPlayerReady') { ttMuted = null; sawUnmuted = false; soundTok++; hideSoundPill(); wantSound(); }
+        if (d.type === 'onStateChange' && d.value === 1 && soundOn && ttMuted !== false && Date.now() - lastUnmuteAt > 1500) wantSound();
+        if (d.type === 'onMute') {
+          ttMuted = Boolean(d.value);
+          if (!ttMuted) { sawUnmuted = true; hideSoundPill(); if (!soundOn && Date.now() - lastUnmuteAt > 1500) saveSound(true); }
+          // Muted again after having sound, and not by us: the person muted it, so leave it muted from now on.
+          else if (sawUnmuted && soundOn && Date.now() - lastUnmuteAt > 1500) { saveSound(false); hideSoundPill(); }
         }
         if (d.type === 'onStateChange' && typeof d.value === 'number') {
           ttState = d.value;
@@ -921,6 +959,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         }
         if (t.dataset.act === 'list' && t.dataset.id && t.dataset.lid) { toggleListItem(t.dataset.id, t.dataset.lid); return; }
         if (t.dataset.act === 'newlist') { listNew = true; if (listsOpenFor) renderListPicker(listsOpenFor); return; }
+        if (t.dataset.act === 'sound') { saveSound(true); hideSoundPill(); soundTok++; lastUnmuteAt = Date.now(); ttSend('unMute'); ttSend('play'); return; }
         if (t.dataset.act === 'play') startPlayer();
         if (t.dataset.act === 'retry') startPlayer(true);
         if (t.dataset.act === 'toggle') {

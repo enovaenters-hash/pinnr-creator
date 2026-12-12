@@ -443,4 +443,10 @@ export const FAN_CSS = `
   .rmeta .rbtns{margin:0 -4px}
   .rmeta .rbtns .rbtn{min-height:44px}
   .rmeta .rbtns .rbtn+.rbtn::before{top:12px;bottom:12px}
+
+  /* Sound: shown only while TikTok's player reports it is muted */
+  .soundpill{position:absolute;top:12px;left:12px;z-index:21;display:inline-flex;align-items:center;gap:6px;min-height:40px;
+    background:var(--accent,#ffd23f);color:#13293a;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;cursor:pointer;
+    box-shadow:0 2px 10px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent}
+  .rv:has(.rfailed) .soundpill,.rv:has(.rslow) .soundpill{display:none}
 `;
