@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import StarBadge from '@/components/StarBadge';
 import Notifications from '@/components/Notifications';
+import PrizeBadge from '@/components/PrizeBadge';
 
 export type NavActive = 'home' | 'login' | 'admin';
 
@@ -80,6 +81,7 @@ export default function NavLinks({ active, className = '', compact = false }: { 
         <>
         <Notifications compact={compact} />
         <StarBadge compact={compact} />
+        <PrizeBadge compact={compact} />
         <div ref={box} className="relative z-[1300]">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Your account"
             className={`${pill} ${active === 'login' ? on : 'bg-white shadow-sm'} inline-flex items-center gap-1.5`}>
@@ -88,6 +90,7 @@ export default function NavLinks({ active, className = '', compact = false }: { 
           </button>
           {open && (
             <div role="menu" className="absolute right-0 top-full mt-2 w-48 rounded-2xl bg-white p-1.5 shadow-[0_10px_30px_rgba(19,41,58,.18)] ring-1 ring-black/5">
+              <Link role="menuitem" href="/rewards" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Rewards</Link>
               <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Account settings</Link>
               {isAdmin && <Link role="menuitem" href="/admin" onClick={() => setOpen(false)} className="block w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Admin</Link>}
               <button role="menuitem" type="button" onClick={signOut} className="w-full text-left rounded-xl px-3 py-2 text-ink hover:bg-frost font-extrabold text-sm">Sign out</button>

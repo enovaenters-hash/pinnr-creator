@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { ACHIEVEMENTS } from '@/lib/achievements';
 import { timeAgo } from '@/lib/fan';
+import { actionPhrase, type BoardRow } from '@/lib/rewards';
 
 /**
  * Pings (the notifications bell): a bell in the header with a yellow unread count, opening a list of short messages.
@@ -20,7 +21,7 @@ import { timeAgo } from '@/lib/fan';
  * so it follows the person across devices.
  */
 
-type Kind = 'new-spot' | 'been' | 'stats' | 'achievement' | 'fan-save' | 'fan-visit';
+type Kind = 'new-spot' | 'been' | 'stats' | 'achievement' | 'fan-save' | 'fan-visit' | 'reward';
 /** Blue = pings from the app. Gold = pings driven by fans reacting to a creator's spots. */
 const FAN_KINDS: Kind[] = ['stats', 'fan-save', 'fan-visit'];
 const isFan = (k: Kind) => FAN_KINDS.includes(k);
@@ -163,6 +164,20 @@ async function load(sb: SupabaseClient, uid: string, st: State): Promise<{ notes
     }
   }
 
+  // Rewards (blue): a new one went live, or you won one.
+  const { data: board, error: bErr } = await sb.rpc('rewards_board');
+  if (!bErr) {
+    for (const r of (board ?? []) as BoardRow[]) {
+      if (r.won && r.won_at) {
+        notes.push({ id: `rwin:${r.id}`, kind: 'reward', at: r.won_at, href: '/rewards#prizes', action: 'How to claim',
+          text: `You won "${r.title}"! Your prize: ${r.prize}` });
+      } else if (r.live && now - new Date(r.starts_at).getTime() < 14 * DAY && Number(r.winners) < r.winners_max) {
+        notes.push({ id: `rnew:${r.id}`, kind: 'reward', at: r.starts_at, href: '/rewards', action: 'See rewards',
+          text: `New reward: first ${r.winners_max} to ${actionPhrase(r.action, r.threshold, r.target_label).replace(/^./, (c) => c.toLowerCase())} win ${r.prize}` });
+      }
+    }
+  }
+
   // 4. Achievements.
   for (const a of st.ach ?? []) {
     const def = ACHIEVEMENTS.find((x) => x.id === a.id);
@@ -190,6 +205,7 @@ function Icon({ n }: { n: Note }) {
     'fan-save': <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />,
     'fan-visit': <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><path d="M9.2 10.2l2 2 3.8-4" /></>,
     'new-spot': <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>,
+    reward: <><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8S10.5 3.5 8 4.5 9 8 12 8Zm0 0s1.5-4.5 4-3.5S15 8 12 8Z" /></>,
   };
   return (
     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: fan ? GOLD : BLUE }}>
@@ -248,8 +264,10 @@ export default function Notifications({ compact = false }: { compact?: boolean }
     const { data: sub } = sb.auth.onAuthStateChange((e) => { if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') refresh(); });
     const onFocus = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onFocus);
+    const onRewards = () => refresh();
+    window.addEventListener('povgo:rewards-changed', onRewards);
     const t = setInterval(refresh, 5 * 60_000);
-    return () => { sub.subscription.unsubscribe(); document.removeEventListener('visibilitychange', onFocus); clearInterval(t); };
+    return () => { sub.subscription.unsubscribe(); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('povgo:rewards-changed', onRewards); clearInterval(t); };
   }, [refresh]);
 
   // Record achievements as they pop, so they land here too.
