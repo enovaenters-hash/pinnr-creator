@@ -134,6 +134,8 @@ export default function AchievementTour() {
     clearInterval(timer.current);
     if (!running || !step) { setTarget(null); return; }
     const find = () => {
+      // The creator dashboard (inside My Spots) has its own map with popups, so the fan steps can't be done there: no overlay.
+      if (document.querySelector('[data-tour="sync"]') && !document.getElementById('pubmap')) { setTarget(null); return; }
       for (const c of candidates(step, saves)) {
         const all = [...document.querySelectorAll(c.sel)];
         if (!all.length) continue;

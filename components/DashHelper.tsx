@@ -145,9 +145,8 @@ export default function DashHelper() {
     return () => clearInterval(t);
   }, []);
 
-  // Arrived on the dashboard from "Show me" elsewhere: the page loads its data first, so keep looking for a few seconds.
+  // Arrived at My Spots from "Show me" elsewhere: the page loads its data first, so keep looking for a few seconds.
   useEffect(() => {
-    if (!pathname.startsWith('/dashboard')) return;
     let want: string | null = null;
     try { want = sessionStorage.getItem(SCROLL_KEY); } catch { /* private mode */ }
     if (!want || !(want in SCROLL_TARGET)) return;
@@ -268,12 +267,10 @@ export default function DashHelper() {
     setExpanded(false); setIntro(false);
     if (!onLevel2) { window.dispatchEvent(new Event('povgo:tour-start')); return; }
     if (!cur) return;
-    if (!pathname.startsWith('/dashboard')) {
-      try { sessionStorage.setItem(SCROLL_KEY, cur); } catch { /* private mode */ }
-      window.location.href = '/dashboard';
-      return;
-    }
-    scrollToStep(cur as CreatorStep);
+    // The dashboard lives in My Spots (/fan?view=myspots). Already there: scroll to it. Anywhere else: go there, then scroll.
+    if (scrollToStep(cur as CreatorStep)) return;
+    try { sessionStorage.setItem(SCROLL_KEY, cur); } catch { /* private mode */ }
+    window.location.href = '/fan?view=myspots';
   };
 
   if (!expanded) {
