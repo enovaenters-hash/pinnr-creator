@@ -10,6 +10,7 @@ import FanMap from '@/components/FanMap';
 import CreatorVideos from '@/components/CreatorVideos';
 import PublicCollections from '@/components/PublicCollections';
 import { shareCurrentUrl } from '@/lib/brand';
+import { markShared } from '@/lib/achievements';
 
 type Top = Pick<Video, 'id' | 'place_name' | 'address' | 'category' | 'cover_url' | 'video_url' | 'lat' | 'featured' | 'posted_at'>;
 const FIELDS = 'id, place_name, address, category, cover_url, video_url, lat, featured, posted_at';
@@ -99,6 +100,7 @@ export default function CreatorPage({ handle }: { handle: string }) {
 
   async function share() {
     const url = shareCurrentUrl();
+    if (uid && creator?.id === uid) markShared(); // a creator sharing their own page counts for "Shared!"
     try {
       if (navigator.share) { await navigator.share({ title: document.title, url }); return; }
       await navigator.clipboard.writeText(url);

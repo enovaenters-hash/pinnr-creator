@@ -21,10 +21,10 @@ import { PlatinumPin } from '@/components/StarBadge';
  */
 
 type Step = 'first-save' | 'five-spots' | 'fan-club' | 'curator';
-type CreatorStep = 'on-the-map' | 'top-3-set' | 'first-group' | 'recruiter';
+type CreatorStep = 'on-the-map' | 'top-3-set' | 'first-group' | 'shared' | 'recruiter';
 const STEPS: Step[] = ['first-save', 'five-spots', 'fan-club', 'curator'];
 // Platinum missions (creators, after gold).
-const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-group', 'recruiter'];
+const LEVEL2: CreatorStep[] = ['on-the-map', 'top-3-set', 'first-group', 'shared', 'recruiter'];
 const GOLD_SEEN = 'povgo_dash_gold_seen';
 // "Show me" on a Platinum mission: scroll the dashboard to the part that mission is about.
 const SCROLL_KEY = 'povgo_dash_scroll';
@@ -32,6 +32,7 @@ const SCROLL_TARGET: Record<CreatorStep, { sel: string; block: ScrollLogicalPosi
   'on-the-map': { sel: '[data-tour="sync"]', block: 'center' },
   'top-3-set': { sel: '[data-tour="star"]', block: 'center' },
   'first-group': { sel: '[data-tour="groups"]', block: 'start' },
+  'shared': { sel: '[data-tour="share"]', block: 'center' },
   'recruiter': { sel: '[data-tour="referrals"]', block: 'start' },
 };
 /** Scroll to it and flash a yellow ring so it is obvious where to look. Returns false until the part is on the page. */
@@ -57,6 +58,7 @@ function mission(step: Step | CreatorStep, saves: number) {
     case 'on-the-map': return { title: 'Get your first spot on the map', how: 'On your dashboard, tap Sync Videos, then add a location to any video that needs one. Don’t worry, you can hide any videos you don’t want on your map.' };
     case 'top-3-set': return { title: 'Pick your Top 3', how: 'On your dashboard, tap the ★ on 3 videos to make them your top picks.' };
     case 'first-group': return { title: 'Create your first Group', how: 'On your dashboard, type a name under "Your Groups" (like "Best tacos") and tap + Add group. Fans see it on your page.' };
+    case 'shared': return { title: 'Share a group or your map', how: 'Tap Share to send your whole map, or Share on any group under "Your Groups". Post the link where your fans will see it.' };
     case 'recruiter': return { title: 'Bring in your first referral', how: 'Make a referral code on your dashboard, tap Copy link and share it. When someone signs up with it, you’ve got it.' };
     case 'first-save': return { title: 'Save your first spot', how: 'Tap any pin to open a spot, then tap ♡ Save and pick a group.' };
     case 'five-spots': return { title: `Save ${more} more spot${more === 1 ? '' : 's'}`, how: `Keep saving spots you'd actually go to. ${more} to go for 5 Spots!` };
@@ -260,8 +262,8 @@ export default function DashHelper() {
   const cur: Step | CreatorStep | null = onLevel2 ? level2 : step;
   if (!cur) return null;
   const m = mission(cur, saves);
-  const label = onLevel2 ? `PLATINUM · MISSION ${num2} OF 4` : `MISSION ${num} OF 5`;
-  const segs = onLevel2 ? 4 : 5;
+  const label = onLevel2 ? `PLATINUM · MISSION ${num2} OF ${LEVEL2.length}` : `MISSION ${num} OF 5`;
+  const segs = onLevel2 ? LEVEL2.length : 5;
   const filled = onLevel2 ? done2 : done;
   const showMe = () => {
     setExpanded(false); setIntro(false);
@@ -295,7 +297,7 @@ export default function DashHelper() {
       {styles}
       <div role="dialog" aria-label={label} className={`${wrap} rounded-[20px] bg-ink p-3.5 text-white shadow-[0_8px_24px_rgba(19,41,58,.4)] povgo-helper-anim`} style={anim}>
         {intro && (
-          <p className="mb-2.5 rounded-xl bg-sun px-3 py-1.5 text-[12px] font-extrabold leading-snug text-ink">Platinum missions unlocked! Finish all 4 to turn your pin platinum.</p>
+          <p className="mb-2.5 rounded-xl bg-sun px-3 py-1.5 text-[12px] font-extrabold leading-snug text-ink">Platinum missions unlocked! Finish all 5 to turn your pin platinum.</p>
         )}
         <div className="flex items-center gap-2.5">
           <Face ring="#FFD23F" />

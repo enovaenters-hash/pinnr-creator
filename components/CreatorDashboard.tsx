@@ -14,6 +14,7 @@ import { NotConfigured, Switch, inputClass, primaryBtn } from '@/components/Auth
 import SiteNav from '@/components/SiteNav';
 import type { MapPin } from '@/components/Map';
 import { shareUrl } from '@/lib/brand';
+import { markShared } from '@/lib/achievements';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false });
 
@@ -206,10 +207,11 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   async function share() {
     try {
       await navigator.clipboard.writeText(publicUrl);
-      setStatus({ text: 'Page link copied', tone: 'ok' });
+      setStatus({ text: 'Map link copied. Paste it anywhere to share your whole map.', tone: 'ok' });
     } catch {
       setStatus({ text: publicUrl, tone: 'info' });
     }
+    markShared(); // achievements: "Shared!"
   }
 
   const mapped = videos.filter((v) => v.lat !== null && v.lng !== null);
@@ -266,7 +268,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             </p>
           )}
           <div className="flex gap-2 mt-2">
-            <button onClick={share} className="btn-ghost flex-1 py-2 text-sm">Share</button>
+            <button onClick={share} data-tour="share" className="btn-ghost flex-1 py-2 text-sm scroll-mt-24">Share</button>
             <a href={publicUrl} target="_blank" rel="noopener"
               className="btn-ghost flex-1 py-2 text-sm text-center">View</a>
           </div>
@@ -323,7 +325,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
         </section>
 
         {/* Groups */}
-        <GroupsPanel ready={groupsReady} groups={groups} onCreate={createGroup}
+        <GroupsPanel handle={creator?.tiktok_username ?? ''} ready={groupsReady} groups={groups} onCreate={createGroup}
           onRename={renameGroup} onDelete={deleteGroup} onSetPublic={setGroupPublic} />
 
         {/* Imported TikTok collections */}
@@ -500,8 +502,8 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 /** The creator's groups: make, rename and delete them. Spots are added from each video's "+ Group" button. */
-function GroupsPanel({ ready, groups, onCreate, onRename, onDelete, onSetPublic }: {
-  ready: boolean; groups: Group[];
+function GroupsPanel({ handle, ready, groups, onCreate, onRename, onDelete, onSetPublic }: {
+  handle: string; ready: boolean; groups: Group[];
   onCreate: (name: string) => Promise<string | null>;
   onRename: (id: string, name: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -511,6 +513,17 @@ function GroupsPanel({ ready, groups, onCreate, onRename, onDelete, onSetPublic 
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameTo, setRenameTo] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+
+  /** Copy a link that opens the creator's page with just this group showing. Private groups can't be opened by fans. */
+  async function shareGroup(g: Group) {
+    if (!g.isPublic) { setNote({ id: g.id, text: 'Set this group to Public first, so fans can open it.' }); return; }
+    const url = shareUrl(`/c/${handle}?group=${g.id}`);
+    try { await navigator.clipboard.writeText(url); setNote({ id: g.id, text: 'Group link copied! Paste it anywhere.' }); }
+    catch { setNote({ id: g.id, text: url }); }
+    markShared(); // achievements: "Shared!"
+    setTimeout(() => setNote((n) => (n?.id === g.id ? null : n)), 6000);
+  }
 
   return (
     <section className="card p-5 mb-8 scroll-mt-20" aria-labelledby="groups-heading" data-tour="groups">
@@ -554,6 +567,7 @@ function GroupsPanel({ ready, groups, onCreate, onRename, onDelete, onSetPublic 
                           </>
                         ) : (
                           <>
+                            <button onClick={() => shareGroup(g)} className="rounded-full bg-sun px-3 py-1 font-extrabold text-ink">Share</button>
                             <button onClick={() => { setRenaming(g.id); setRenameTo(g.name); }} className="text-blue-600 font-medium">Rename</button>
                             <button onClick={() => setConfirmDelete(g.id)} className="text-gray-500 hover:text-red-600">Delete</button>
                           </>
@@ -561,10 +575,12 @@ function GroupsPanel({ ready, groups, onCreate, onRename, onDelete, onSetPublic 
                       </span>
                     </>
                   )}
+                  {note?.id === g.id && <p role="status" className="basis-full text-xs font-bold text-glacier break-all">{note.text}</p>}
                 </li>
               ))}
             </ul>
           )}
+          <p className="mt-2 text-xs text-gray-500">Tap <strong>Share</strong> on a group to copy its link, or use <strong>Share</strong> at the top of this page to share your whole map.</p>
           <form className="mt-3 flex gap-2" onSubmit={async (e) => {
             e.preventDefault();
             if (await onCreate(newName)) setNewName('');

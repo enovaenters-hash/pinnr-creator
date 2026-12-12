@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
-import { ACHIEVEMENTS, BASELINE_DONE, BASELINE_ONLY, RESET_AT, SEEN_KEY, achievementImage, publishProgress, type Achievement, type AchievementId } from '@/lib/achievements';
+import { ACHIEVEMENTS, BASELINE_DONE, BASELINE_ONLY, RESET_AT, SEEN_KEY, SHARED_KEY, sharedLocal, achievementImage, publishProgress, type Achievement, type AchievementId } from '@/lib/achievements';
 
 /** Pages where nothing pops up (signing in, admin tools). */
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
@@ -51,6 +51,8 @@ async function earnedFor(sb: SupabaseClient, uid: string): Promise<{ got: Set<Ac
     if (pinned >= 1) got.add('on-the-map');
     if (featured >= 3) got.add('top-3-set');
     if (groups >= 1) got.add('first-group');
+    const { data: sess } = await sb.auth.getSession();
+    if (sess.session?.user.user_metadata?.[SHARED_KEY] || sharedLocal(uid)) got.add('shared');
     if (((fanSaves.data ?? []) as { saves: number }[]).some((r) => Number(r.saves) > 0)) got.add('first-fan-save');
     // Only the creator's own codes (plus codes they deleted, code = null); admins also get house-code rows.
     const mine = new Set(((codes.data ?? []) as { code: string }[]).map((c) => c.code));

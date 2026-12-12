@@ -1070,6 +1070,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         applyPubFilter(true);
       }
 
+      let groupLinkDone = false;
       async function loadGroups(handle: string) {
         const { data } = await getSupabase().from('creator_groups')
           .select('id, name, creators!inner(tiktok_username), creator_group_items(video_id)')
@@ -1080,6 +1081,13 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
           .map((g) => ({ id: g.id, name: g.name, ids: (g.creator_group_items ?? []).map((x) => x.video_id).filter((id) => onMap.has(id)) }))
           .filter((g) => g.ids.length > 0);
         renderCreatorGroups();
+        // A shared group link (/c/<handle>?group=<id>) opens with just that group showing.
+        const wantG = new URLSearchParams(window.location.search).get('group');
+        if (wantG && !groupLinkDone && GROUPS.some((g) => g.id === wantG)) {
+          groupLinkDone = true;
+          setGroup(wantG);
+          document.getElementById('creator-map')?.scrollIntoView({ block: 'start' });
+        }
       }
 
       // The type pills only list types that at least one place on the map has, and the whole bar stays hidden
