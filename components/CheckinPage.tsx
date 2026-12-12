@@ -8,6 +8,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
+import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
 
 const HERE_M = 150; // how close counts as "you're here"
 const NEAR_DEG = 0.015; // ~1.6 km box of nearby spots
@@ -20,6 +21,11 @@ type V = {
   creators: { tiktok_username: string; display_name: string | null; avatar_url: string | null; hidden?: boolean } | null;
 };
 type Place = { key: string; name: string; address: string | null; lat: number; lng: number; videos: V[]; m: number };
+
+/** Is this reward about this place (its video is here, or its map point is within 120 m)? */
+const rewardAt = (r: BoardRow, p: Place) =>
+  Boolean((r.target_video && p.videos.some((v) => v.id === r.target_video))
+    || (r.target_lat != null && r.target_lng != null && meters([p.lat, p.lng], [r.target_lat, r.target_lng]) <= 120));
 
 function meters(a: [number, number], b: [number, number]) {
   const R = 6371000, r = Math.PI / 180;
@@ -60,6 +66,7 @@ export default function CheckinPage() {
   const [sel, setSel] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const [rewards, setRewards] = useState<BoardRow[]>([]);
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
   const layer = useRef<Leaflet.LayerGroup | null>(null);
@@ -81,6 +88,17 @@ export default function CheckinPage() {
     ]);
     const vs = ((vids.data ?? []) as unknown as V[]).filter((v) => v.creators && !v.creators.hidden);
     const ps = toPlaces(vs, pos);
+    // Live rewards (and ones you've won). Reward places from a Google Maps link show up even with no POVs yet.
+    const { data: board } = await sb.rpc('rewards_board');
+    const rs = ((board ?? []) as BoardRow[]).filter((r) => r.live || r.won);
+    setRewards(rs);
+    for (const r of rs) {
+      if (r.target_lat == null || r.target_lng == null || !Number.isFinite(r.target_lat) || !Number.isFinite(r.target_lng)) continue;
+      if (Math.abs(r.target_lat - pos[0]) > NEAR_DEG || Math.abs(r.target_lng - pos[1]) > NEAR_DEG) continue;
+      if (ps.some((p) => meters([p.lat, p.lng], [r.target_lat!, r.target_lng!]) <= 120)) continue;
+      ps.push({ key: `r:${r.id}`, name: r.target_label || 'Reward spot', address: null, lat: r.target_lat, lng: r.target_lng, videos: [], m: meters(pos, [r.target_lat, r.target_lng]) });
+    }
+    ps.sort((x, y) => x.m - y.m);
     setPlaces(ps);
     setFollows(new Set(((fol.data ?? []) as { creator_id: string }[]).map((f) => f.creator_id)));
     setSel((cur) => cur ?? ps[0]?.key ?? null);
@@ -135,8 +153,10 @@ export default function CheckinPage() {
       (places ?? []).slice(0, 40).forEach((p) => {
         const on = p.key === sel;
         const size = on ? 38 : 28;
+        const gift = rewards.some((r) => r.live && !r.won && rewardAt(r, p))
+          ? '<span style="position:absolute;top:-8px;right:-10px;font-size:15px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))">🎁</span>' : '';
         L.marker([p.lat, p.lng], {
-          icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size - 1], html: pinSvg(size, on ? SUN : undefined) }),
+          icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size - 1], html: `<div style="position:relative;width:${size}px;height:${size}px">${pinSvg(size, on ? SUN : undefined)}${gift}</div>` }),
           zIndexOffset: on ? 1000 : 0, title: p.name,
         }).on('click', () => { setSel(p.key); setNote(null); }).addTo(g);
       });
@@ -145,7 +165,7 @@ export default function CheckinPage() {
       else map.current.setView(me, 17);
     })();
     return () => { alive = false; };
-  }, [me, places, sel, place]);
+  }, [me, places, sel, place, rewards]);
   useEffect(() => () => { map.current?.remove(); map.current = null; }, []);
 
   async function credit(v: V) {
@@ -159,7 +179,26 @@ export default function CheckinPage() {
     setNote({ text: `Checked in! @${r.handle} will see a fan came because of their POV.`, ok: true });
     window.dispatchEvent(new Event('povgo:rewards-check'));
     window.dispatchEvent(new Event('povgo:achievements-check'));
+    setTimeout(async () => {
+      const { data: board } = await getSupabase().rpc('rewards_board');
+      setRewards(((board ?? []) as BoardRow[]).filter((r) => r.live || r.won));
+    }, 1200);
   }
+  async function checkInPlace() {
+    if (!me) return;
+    setBusy('place'); setNote(null);
+    const { data, error } = await getSupabase().rpc('reward_check_in', { lat: me[0], lng: me[1] });
+    setBusy(null);
+    const hit = ((data ?? []) as { place: string }[])[0];
+    if (error || !hit) { setNote({ text: 'You need to be at the spot to check in.', ok: false }); return; }
+    setNote({ text: `Checked in at ${hit.place}!`, ok: true });
+    window.dispatchEvent(new Event('povgo:rewards-check'));
+    setTimeout(async () => {
+      const { data: board } = await getSupabase().rpc('rewards_board');
+      setRewards(((board ?? []) as BoardRow[]).filter((r) => r.live || r.won));
+    }, 1200);
+  }
+
   async function react(v: V, reaction: string) {
     setCredited((c) => ({ ...c, [v.id]: reaction }));
     await getSupabase().rpc('react_visit', { p_video: v.id, p_reaction: reaction });
@@ -255,6 +294,37 @@ export default function CheckinPage() {
                     </div>
                     <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${here ? 'bg-green-100 text-green-800' : 'bg-frost text-glacier'}`}>{here ? 'You’re here' : dist(place.m)}</span>
                   </div>
+                  {rewards.filter((r) => rewardAt(r, place)).map((r) => {
+                    const goal = goalOf(r); const have = Math.min(r.progress, goal);
+                    const left = Math.max(0, r.winners_max - Number(r.winners));
+                    return (
+                      <div key={r.id} className="mt-3 rounded-2xl bg-sun/30 p-3 ring-2 ring-sun">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-black tracking-wide text-ink/70">🎁 REWARD HERE</span>
+                          <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold">{r.won ? 'You won!' : left ? `${left} of ${r.winners_max} left` : 'All won'}</span>
+                        </div>
+                        <p className="mt-1 text-[15px] font-black leading-tight">{r.title}</p>
+                        <p className="text-[13px] font-bold text-ink/80">First {r.winners_max} to {actionPhrase(r.action, r.threshold, r.target_label).replace(/^./, (c) => c.toLowerCase())} win: <span className="font-black text-ink">{r.prize}</span></p>
+                        {r.won ? (
+                          <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">See how to claim</Link>
+                        ) : (
+                          <div className="mt-2 flex items-center gap-2">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-white" aria-hidden="true"><div className="h-full rounded-full bg-ink" style={{ width: `${(have / goal) * 100}%` }} /></div>
+                            <span className="text-[11.5px] font-extrabold text-ink/70">{have} of {goal}</span>
+                          </div>
+                        )}
+                        {!r.won && r.action === 'visit_spot' && <p className="mt-1.5 text-[12px] font-bold text-ink/70">{here ? (place.videos.length ? 'Credit a creator below to check in and count it.' : 'Tap Check in here to count it.') : 'Check in when you’re here to count it.'}</p>}
+                      </div>
+                    );
+                  })}
+                  {place.videos.length === 0 && (
+                    <div className="mt-3 rounded-2xl bg-cloud p-3">
+                      <p className="text-[13.5px] font-bold">No POVs here yet. Be the first creator to post one!</p>
+                      {here && (
+                        <button type="button" onClick={checkInPlace} disabled={busy === 'place'} className="mt-2 rounded-full bg-sun px-4 py-1.5 text-[13px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">{busy === 'place' ? '…' : 'Check in here'}</button>
+                      )}
+                    </div>
+                  )}
                   {!here && <p className="mt-2 rounded-xl bg-cloud px-3 py-2 text-[12.5px] font-bold text-ink/70">Get within about {HERE_M} m to check in. Tap another pin if you&apos;re somewhere else.</p>}
                   {note && <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-[13px] font-extrabold ${note.ok ? 'bg-sun/40 text-ink' : 'bg-red-50 text-red-700'}`}>{note.text}</p>}
                   {rows.followed.length > 0 && (
@@ -269,7 +339,7 @@ export default function CheckinPage() {
                       <ul>{rows.others.map(row)}</ul>
                     </>
                   )}
-                  <p className="mt-2 text-[11.5px] font-semibold text-ink/50">Credit the creator whose POV brought you here. They see a count, never your name.</p>
+                  {place.videos.length > 0 && <p className="mt-2 text-[11.5px] font-semibold text-ink/50">Credit the creator whose POV brought you here. They see a count, never your name.</p>}
                 </section>
               )}
               {places && places.length > 1 && (
@@ -281,6 +351,7 @@ export default function CheckinPage() {
                         <button type="button" onClick={() => { setSel(p.key); setNote(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                           className="flex w-full items-center gap-2 border-b border-ink/5 py-2.5 text-left last:border-0">
                           <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold">{p.name}</span>
+                          {rewards.some((r) => r.live && !r.won && rewardAt(r, p)) && <span className="shrink-0 rounded-full bg-sun px-2 py-0.5 text-[10.5px] font-black">🎁 Reward</span>}
                           <span className="shrink-0 text-xs font-bold text-gray-500">{p.m <= HERE_M + acc ? 'Here' : dist(p.m)}</span>
                         </button>
                       </li>
