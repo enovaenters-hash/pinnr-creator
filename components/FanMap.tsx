@@ -412,7 +412,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         sel.value = CUR ?? '';
         const pfp = $('pubPfp');
         pfp.innerHTML = c?.avatar ? `<img src="${esc(c.avatar)}" referrerpolicy="no-referrer" alt="" onerror="this.parentNode.innerHTML=window.__povgoPin">` : HOME_PIN;
-        $('pubName').textContent = c ? `${c.name}'s Spots` : 'All Spots';
+        $('pubName').textContent = c ? `@${c.handle}'s Spots` : 'All Spots';
         $('pubHandle').textContent = c ? `@${c.handle} · tap a pin to watch` : `${CREATORS.length} creator${CREATORS.length === 1 ? '' : 's'} · tap a pin to watch`;
         showPub();
       }

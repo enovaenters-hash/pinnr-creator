@@ -65,7 +65,8 @@ export default function CreatorVideos({ creator }: { creator: Creator }) {
   }
 
   if (videos !== null && videos.length === 0) return null;
-  const name = creator.display_name || creator.tiktok_username;
+  // POVGo mentioning a creator to others: their TikTok handle.
+  const name = `@${creator.tiktok_username}`;
   return (
     <section className="mt-10" aria-labelledby="creator-videos">
       <h2 id="creator-videos" className="text-xl sm:text-2xl font-semibold mb-3">{name}&apos;s videos</h2>
