@@ -8,7 +8,7 @@ import { ACHIEVEMENTS } from '@/lib/achievements';
 import { timeAgo } from '@/lib/fan';
 
 /**
- * Notifications: a bell in the header with a yellow unread count, opening a list of short messages.
+ * Pings (the notifications bell): a bell in the header with a yellow unread count, opening a list of short messages.
  * Each message has one job and its own button (Watch, Been here, See stats…). No replies, no chat.
  *
  * Messages are worked out from data the app already has, so there is no notifications table:
@@ -274,7 +274,7 @@ export default function Notifications({ compact = false }: { compact?: boolean }
   return (
     <div ref={box} className="relative z-[1300] mr-1 sm:mr-0.5">
       <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog"
-        aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'}
+        aria-label={unread ? `Pings, ${unread} new` : 'Pings'}
         className={`relative grid ${size} place-items-center rounded-full bg-white text-ink shadow-sm`}>
         <svg viewBox="0 0 24 24" width={compact ? 17 : 19} height={compact ? 17 : 19} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6" /><path d="M9 17v1a3 3 0 0 0 6 0v-1" />
@@ -286,10 +286,10 @@ export default function Notifications({ compact = false }: { compact?: boolean }
         )}
       </button>
       {open && (
-        <div role="dialog" aria-label="Notifications"
+        <div role="dialog" aria-label="Pings"
           className="fixed left-2 right-2 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[370px] max-h-[75vh] overflow-y-auto rounded-2xl bg-white shadow-[0_12px_32px_rgba(19,41,58,.22)] ring-1 ring-black/5">
           <div className="sticky top-0 z-10 flex items-center border-b border-ink/10 bg-white px-3.5 py-2.5">
-            <h2 className="text-[15px] font-black text-ink">Notifications</h2>
+            <h2 className="text-[15px] font-black text-ink">Pings</h2>
             {fresh.length > 0 && <button type="button" onClick={markAll} className="ml-auto text-[12px] font-extrabold text-glacier hover:underline">Mark all read</button>}
           </div>
           {thanks && <p role="status" className="bg-sun/30 px-3.5 py-2 text-[12.5px] font-extrabold text-ink">{thanks}</p>}
