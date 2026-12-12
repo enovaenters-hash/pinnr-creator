@@ -5,7 +5,7 @@ import type * as Leaflet from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { PIN_PATH, INK } from '@/lib/brand';
-import { actionPhrase, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, type BoardRow } from '@/lib/rewards';
 
 type Pt = { r: BoardRow; lat: number; lng: number };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -86,7 +86,9 @@ export default function RewardsMap({ rows, me, height = 260, onPick, onClaim }: 
           + `<div style="font-size:12.5px;font-weight:700;color:#13293Acc;margin-top:2px">${esc(terms)}: <b>${esc(p.r.prize)}</b></div>`
           + (p.r.won ? '<div style="margin-top:4px;font-size:12.5px"><a href="/rewards#prizes" style="font-weight:800;color:#1C7FB0">How to claim</a></div>' : '')
           + (msgs.current[p.r.id] ? `<div role="status" style="margin-top:4px;font-size:12px;font-weight:800;color:${msgs.current[p.r.id].ok ? '#166534' : '#13293Acc'}">${esc(msgs.current[p.r.id].text)}</div>` : '')
-          + (onClaim && !p.r.sent_at && !p.r.claimed_at && (p.r.won || left > 0) && !msgs.current[p.r.id]?.ok
+          + (!p.r.sent_at && !p.r.claimed_at && !claimMissed(p.r) && claimDeadlineText(p.r) ? `<div style="margin-top:4px;font-size:12px;font-weight:800">⏰ ${esc(claimDeadlineText(p.r)!)}</div>` : '')
+          + (claimMissed(p.r) ? '<div style="margin-top:4px;font-size:12px;font-weight:800;color:#6b7280">Claim deadline passed</div>' : '')
+          + (onClaim && !p.r.sent_at && !p.r.claimed_at && !claimMissed(p.r) && (p.r.won || left > 0) && !msgs.current[p.r.id]?.ok
             ? `<button type="button" data-claim="${esc(p.r.id)}" style="margin-top:6px;width:100%;border:0;border-radius:999px;background:#FFD23F;color:#13293A;font-weight:800;font-size:13px;padding:6px 10px;box-shadow:0 2px 0 #E0B41C;cursor:pointer">Claim reward</button><div data-claim-msg="${esc(p.r.id)}" role="status" style="margin-top:4px;font-size:12px;font-weight:700;color:#13293Acc"></div>`
             : p.r.claimed_at && !p.r.sent_at ? '<div style="margin-top:4px;font-size:12px;font-weight:800;color:#1C7FB0">Claim sent</div>' : '')
           + '</div>';

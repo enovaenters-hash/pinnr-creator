@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
+import { claimMissed, type BoardRow } from '@/lib/rewards';
 
 /**
  * "Prize" badge next to the gold pin in the header, shown while someone has a reward prize that hasn't been
@@ -17,8 +18,9 @@ export default function PrizeBadge({ compact = false }: { compact?: boolean }) {
     const { data: s } = await sb.auth.getSession();
     const uid = s.session?.user.id;
     if (!uid) { setN(0); return; }
-    const { count, error } = await sb.from('reward_winners').select('reward_id', { count: 'exact', head: true }).eq('user_id', uid).is('sent_at', null);
-    setN(error ? 0 : count ?? 0);
+    // Prizes not sent yet, leaving out ones whose claim deadline passed.
+    const { data, error } = await sb.rpc('rewards_board');
+    setN(error ? 0 : ((data ?? []) as BoardRow[]).filter((r) => r.won && !r.sent_at && !claimMissed(r)).length);
   }, []);
 
   useEffect(() => {

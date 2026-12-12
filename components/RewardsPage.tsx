@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
-import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, goalOf, type BoardRow } from '@/lib/rewards';
 import { checkRewards, claimReward } from '@/components/RewardsWatcher';
 import RewardsMap from '@/components/RewardsMap';
 
@@ -124,12 +124,14 @@ export default function RewardsPage() {
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-sun px-2.5 py-0.5 text-[11px] font-black">WON</span>
                     <p className="font-black">{r.title}</p>
-                    <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${r.sent_at ? 'bg-green-100 text-green-800' : 'bg-frost text-glacier'}`}>{r.sent_at ? 'Sent ✓' : r.claimed_at ? 'Claim sent' : 'To claim'}</span>
+                    <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${r.sent_at ? 'bg-green-100 text-green-800' : claimMissed(r) && !r.claimed_at ? 'bg-gray-100 text-gray-500' : 'bg-frost text-glacier'}`}>{r.sent_at ? 'Sent ✓' : r.claimed_at ? 'Claim sent' : claimMissed(r) ? 'Expired' : 'To claim'}</span>
                   </div>
                   <p className="mt-1 text-[15px] font-extrabold">{r.prize}</p>
                   <p className="mt-3 text-[11px] font-black tracking-wide text-ink/55">HOW TO CLAIM</p>
                   <p className="whitespace-pre-line rounded-2xl bg-frost px-3.5 py-2.5 text-sm font-bold leading-snug">{r.claim_how}</p>
-                  {!r.sent_at && !r.claimed_at && (
+                  {claimMissed(r) && <p className="mt-3 rounded-xl bg-gray-100 px-3 py-2 text-[13px] font-bold text-gray-600">Claim deadline passed ({new Date(r.claim_deadline!).toLocaleDateString([], { month: 'short', day: 'numeric' })}).</p>}
+                  {!r.sent_at && !r.claimed_at && !claimMissed(r) && r.claim_deadline && <p className="mt-3 text-[13px] font-extrabold text-ink">⏰ {claimDeadlineText(r)}</p>}
+                  {!r.sent_at && !r.claimed_at && !claimMissed(r) && (
                     <button type="button" onClick={() => claim(r)} disabled={claiming === r.id}
                       className="mt-3 w-full rounded-full bg-sun py-2 text-[14px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">{claiming === r.id ? 'Claiming…' : 'Claim reward'}</button>
                   )}
@@ -186,6 +188,7 @@ export default function RewardsPage() {
                     {claimMsg[r.id] && <p role="status" className={`mt-2 text-[13px] font-bold ${claimMsg[r.id].ok ? 'text-green-800' : 'text-ink/75'}`}>{claimMsg[r.id].text}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                       {r.ends_at && <span>Ends {new Date(r.ends_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>}
+                      {claimDeadlineText(r) && <span>⏰ {claimDeadlineText(r)}</span>}
                       {r.audience !== 'all' && <span>{r.audience === 'fans' ? 'Fans only' : 'Creators only'}</span>}
                       {r.target_video && <Link href={`/?focus=${r.target_video}`} className="ml-auto font-extrabold text-glacier">View spot</Link>}
                       {!r.target_video && r.target_lat !== null && r.target_lng !== null && (

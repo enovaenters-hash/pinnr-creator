@@ -37,7 +37,9 @@ const here = (): Promise<[number, number]> => new Promise((ok, no) => {
 export async function claimReward(r: BoardRow): Promise<{ ok: boolean; text: string }> {
   const sb = getSupabase();
   if (r.won) {
-    await sb.rpc('claim_prize', { p_reward: r.id });
+    if (r.claim_deadline && new Date(r.claim_deadline) < new Date()) return { ok: false, text: 'The claim deadline for this prize has passed.' };
+    const { data: ok } = await sb.rpc('claim_prize', { p_reward: r.id });
+    if (!ok) return { ok: false, text: 'The claim deadline for this prize has passed.' };
     window.dispatchEvent(new Event('povgo:rewards-changed'));
     return { ok: true, text: 'Claim sent! Follow the How to claim steps for your prize.' };
   }

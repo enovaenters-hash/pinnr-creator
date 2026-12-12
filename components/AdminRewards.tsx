@@ -10,6 +10,7 @@ type Reward = {
   target_achievement: string | null; target_name: string | null; target_address: string | null;
   target_lat: number | null; target_lng: number | null; target_url: string | null; threshold: number; winners_max: number; audience: 'all' | 'fans' | 'creators';
   prize: string; claim_how: string; starts_at: string; ends_at: string | null; active: boolean; created_at: string;
+  claim_by?: string | null; claim_days?: number | null;
 };
 type Winner = { reward_id: string; user_id: string; name: string | null; email: string | null; won_at: string; sent_at: string | null; claimed_at?: string | null };
 type Creator = { id: string; tiktok_username: string; display_name: string | null };
@@ -18,6 +19,7 @@ type Spot = { id: string; place_name: string | null; address: string | null; cre
 const BLANK = {
   title: '', action: 'save_count' as RewardAction, target_creator: '', target_video: '', target_achievement: 'certified-star',
   threshold: 5, winners_max: 10, audience: 'all' as Reward['audience'], prize: '', claim_how: '', ends_at: '',
+  claim_mode: 'none' as 'none' | 'date' | 'days', claim_by: '', claim_days: 7,
 };
 const field = 'block text-xs font-bold text-gray-600 mb-1';
 const area = 'w-full px-4 py-2.5 border-2 border-gray-200 rounded-2xl text-sm text-ink bg-white focus:outline-none focus:border-ice focus:ring-4 focus:ring-frost';
@@ -111,6 +113,7 @@ export default function AdminRewards() {
     if (!f.title.trim()) { setMsg({ text: 'Give the reward a title.', ok: false }); return; }
     if (!f.prize.trim()) { setMsg({ text: 'Describe the prize.', ok: false }); return; }
     if (!f.claim_how.trim()) { setMsg({ text: 'Add how winners claim the prize.', ok: false }); return; }
+    if (f.claim_mode === 'date' && !f.claim_by) { setMsg({ text: 'Pick the claim deadline date.', ok: false }); return; }
     if (def.target === 'creator' && !f.target_creator) { setMsg({ text: 'Pick the creator.', ok: false }); return; }
     if (def.target === 'spot' && spotMode === 'existing' && !f.target_video) { setMsg({ text: 'Pick the spot.', ok: false }); return; }
     if (def.target === 'spot' && spotMode === 'link' && (!place || !place.name.trim())) { setMsg({ text: 'Read a Google Maps link and give the place a name.', ok: false }); return; }
@@ -128,6 +131,8 @@ export default function AdminRewards() {
       audience: def.creatorsOnly ? 'creators' : f.audience,
       prize: f.prize.trim().slice(0, 300), claim_how: f.claim_how.trim().slice(0, 800),
       ends_at: f.ends_at ? new Date(`${f.ends_at}T23:59:59`).toISOString() : null,
+      claim_by: f.claim_mode === 'date' && f.claim_by ? new Date(`${f.claim_by}T23:59:59`).toISOString() : null,
+      claim_days: f.claim_mode === 'days' ? Math.min(365, Math.max(1, Math.round(f.claim_days) || 1)) : null,
       active: true,
     };
     const { error } = await getSupabase().from('rewards').insert(row);
@@ -156,6 +161,8 @@ export default function AdminRewards() {
 
   const preview = f.title.trim()
     ? `${terms({ ...f, target_creator: f.target_creator || null, target_video: f.target_video || null, target_achievement: f.target_achievement, threshold: def.counts ? f.threshold : 1 })}: ${f.prize.trim() || '…'}`
+      + (f.claim_mode === 'date' && f.claim_by ? ` · Claim by ${new Date(`${f.claim_by}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+        : f.claim_mode === 'days' ? ` · Claim within ${f.claim_days} day${f.claim_days === 1 ? '' : 's'} of winning` : '')
     : '';
 
   return (
@@ -245,6 +252,22 @@ export default function AdminRewards() {
           <label><span className={field}>Ends (optional)</span>
             <input type="date" className={inputClass} value={f.ends_at} onChange={(e) => set('ends_at', e.target.value)} /></label>
 
+          <label><span className={field}>Claim deadline</span>
+            <select className={inputClass} value={f.claim_mode} onChange={(e) => set('claim_mode', e.target.value as typeof f.claim_mode)}>
+              <option value="none">No deadline</option><option value="date">By a date</option><option value="days">Days after winning</option>
+            </select></label>
+          {f.claim_mode === 'date' && (
+            <label><span className={field}>Claim by</span>
+              <input type="date" className={inputClass} value={f.claim_by} onChange={(e) => set('claim_by', e.target.value)} /></label>
+          )}
+          {f.claim_mode === 'days' && (
+            <label><span className={field}>Days to claim after winning</span>
+              <input type="number" min={1} max={365} className={inputClass} value={f.claim_days} onChange={(e) => set('claim_days', Number(e.target.value))} /></label>
+          )}
+          {f.claim_mode !== 'none' && (
+            <p className="text-xs text-gray-500 sm:col-span-2">Winners must tap Claim reward by then. After that, the Claim button turns off and they see "Claim deadline passed".</p>
+          )}
+
           <label className="sm:col-span-2"><span className={field}>Prize (everyone sees this)</span>
             <textarea className={area} rows={2} maxLength={300} value={f.prize} placeholder="$25 Al Rahma gift card" onChange={(e) => set('prize', e.target.value)} /></label>
           <label className="sm:col-span-2"><span className={field}>How to claim (only winners see this)</span>
@@ -275,7 +298,7 @@ export default function AdminRewards() {
                   </p>
                   <p className="text-sm text-gray-700">{terms(r)}: {r.prize}</p>
                   <p className="mt-1 text-xs text-gray-500">How to claim: {r.claim_how}</p>
-                  <p className="text-xs text-gray-500">{ws.length} of {r.winners_max} winners · started {new Date(r.starts_at).toLocaleDateString()}{r.ends_at ? ` · ends ${new Date(r.ends_at).toLocaleDateString()}` : ''}</p>
+                  <p className="text-xs text-gray-500">{ws.length} of {r.winners_max} winners · started {new Date(r.starts_at).toLocaleDateString()}{r.ends_at ? ` · ends ${new Date(r.ends_at).toLocaleDateString()}` : ''}{r.claim_by ? ` · claim by ${new Date(r.claim_by).toLocaleDateString()}` : r.claim_days ? ` · claim within ${r.claim_days} day${r.claim_days === 1 ? '' : 's'}` : ''}</p>
                 </div>
                 <div className="flex gap-2">
                   {r.active
@@ -294,7 +317,16 @@ export default function AdminRewards() {
                         <td className="font-bold">{w.name || 'Unnamed'}</td>
                         <td className="hidden sm:table-cell text-gray-600">{w.email}</td>
                         <td className="text-gray-600">{new Date(w.won_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
-                        <td className={w.claimed_at ? 'font-bold text-glacier' : 'text-gray-400'}>{w.claimed_at ? new Date(w.claimed_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet'}</td>
+                        {(() => {
+                          const dl = r.claim_by ? new Date(r.claim_by) : r.claim_days ? new Date(new Date(w.won_at).getTime() + r.claim_days * 864e5) : null;
+                          const missed = !w.claimed_at && !w.sent_at && dl && dl < new Date();
+                          return (
+                            <td className={w.claimed_at ? 'font-bold text-glacier' : missed ? 'font-bold text-red-600' : 'text-gray-400'}>
+                              {w.claimed_at ? new Date(w.claimed_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                                : missed ? 'Missed deadline' : dl ? `Not yet (by ${dl.toLocaleDateString([], { month: 'short', day: 'numeric' })})` : 'Not yet'}
+                            </td>
+                          );
+                        })()}
                         <td><input type="checkbox" aria-label={`Prize sent to ${w.name || 'winner'}`} checked={Boolean(w.sent_at)} onChange={(e) => markSent(w, e.target.checked)} /></td>
                       </tr>
                     ))}

@@ -8,7 +8,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
-import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, goalOf, type BoardRow } from '@/lib/rewards';
 import RewardsMap from '@/components/RewardsMap';
 import { claimReward } from '@/components/RewardsWatcher';
 
@@ -319,14 +319,15 @@ export default function CheckinPage() {
                         <p className="mt-1 text-[15px] font-black leading-tight">{r.title}</p>
                         <p className="text-[13px] font-bold text-ink/80">First {r.winners_max} to {actionPhrase(r.action, r.threshold, r.target_label).replace(/^./, (c) => c.toLowerCase())} win: <span className="font-black text-ink">{r.prize}</span></p>
                         {r.won ? (
-                          <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">{r.claimed_at ? 'Claim sent · see steps' : 'See how to claim'}</Link>
+                          <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">{r.claimed_at ? 'Claim sent · see steps' : claimMissed(r) ? 'Claim deadline passed' : 'See how to claim'}</Link>
                         ) : (
                           <div className="mt-2 flex items-center gap-2">
                             <div className="h-2 flex-1 overflow-hidden rounded-full bg-white" aria-hidden="true"><div className="h-full rounded-full bg-ink" style={{ width: `${(have / goal) * 100}%` }} /></div>
                             <span className="text-[11.5px] font-extrabold text-ink/70">{have} of {goal}</span>
                           </div>
                         )}
-                        {!r.sent_at && !r.claimed_at && (r.won || left > 0) && (
+                        {!r.sent_at && !r.claimed_at && !claimMissed(r) && claimDeadlineText(r) && <p className="mt-1.5 text-[12px] font-extrabold text-ink/80">⏰ {claimDeadlineText(r)}</p>}
+                        {!r.sent_at && !r.claimed_at && !claimMissed(r) && (r.won || left > 0) && (
                           <button type="button" onClick={() => claim(r)} disabled={claiming === r.id}
                             className="mt-2 w-full rounded-full bg-sun py-1.5 text-[13.5px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">{claiming === r.id ? 'Checking…' : 'Claim reward'}</button>
                         )}

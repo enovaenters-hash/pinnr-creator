@@ -60,7 +60,20 @@ export type BoardRow = {
   target_label: string | null; target_video: string | null; target_url: string | null;
   target_lat: number | null; target_lng: number | null; progress: number;
   won: boolean; won_at: string | null; sent_at: string | null; claim_how: string | null; claimed_at?: string | null;
+  /** When this winner must claim by (fixed date, or N days after they won). Null = no deadline. */
+  claim_deadline?: string | null; claim_days?: number | null;
 };
+
+const shortDate = (d: string) => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
+/** True when a winner can no longer claim. */
+export const claimMissed = (r: Pick<BoardRow, 'claim_deadline' | 'claimed_at' | 'sent_at'>) =>
+  Boolean(r.claim_deadline && !r.claimed_at && !r.sent_at && new Date(r.claim_deadline) < new Date());
+/** "Claim by Dec 20", "Claim within 3 days of winning", or null. */
+export function claimDeadlineText(r: Pick<BoardRow, 'claim_deadline' | 'claim_days' | 'won'>): string | null {
+  if (r.claim_deadline) return `Claim by ${shortDate(r.claim_deadline)}`;
+  if (r.claim_days) return `Claim within ${r.claim_days} day${r.claim_days === 1 ? '' : 's'} of winning`;
+  return null;
+}
 
 /** Steps needed for this reward (yes/no actions need 1). */
 export const goalOf = (r: { action: string; threshold: number }) => (actionDef(r.action)?.counts ? r.threshold : 1);
