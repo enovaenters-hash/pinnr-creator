@@ -71,7 +71,8 @@ export default function AdminRewards() {
 
   const targetName = (r: { action: string; target_creator: string | null; target_video: string | null; target_achievement: string | null }) => {
     const t = actionDef(r.action)?.target;
-    if (t === 'creator') { const c = creators.find((x) => x.id === r.target_creator); return c ? (c.display_name || `@${c.tiktok_username}`) : null; }
+    // Terms read the way users see them: creators by TikTok handle.
+    if (t === 'creator') { const c = creators.find((x) => x.id === r.target_creator); return c ? `@${c.tiktok_username}` : null; }
     if (t === 'spot') { const s = spots.find((x) => x.id === r.target_video); return s ? (s.place_name || s.address) : null; }
     if (t === 'achievement') return r.target_achievement;
     return null;

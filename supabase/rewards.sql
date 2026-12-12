@@ -155,7 +155,7 @@ language sql stable security definer set search_path = public as $$
          r.audience, r.prize, r.starts_at, r.ends_at,
          public.reward_open_to(r, auth.uid()),
          coalesce(
-           (select coalesce(nullif(c.display_name,''), '@' || c.tiktok_username) from creators c where c.id = r.target_creator),
+           (select '@' || c.tiktok_username from creators c where c.id = r.target_creator), -- users see creators by TikTok handle
            (select coalesce(v.place_name, v.address) from videos v where v.id = r.target_video),
            r.target_achievement),
          r.target_video,
