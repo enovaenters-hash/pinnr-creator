@@ -68,6 +68,12 @@ function mission(step: Step | CreatorStep, saves: number) {
 }
 
 const readLocal = (uid: string) => { try { return Boolean(JSON.parse(localStorage.getItem(DONE_LOCAL) ?? '{}')[uid]); } catch { return false; } };
+// The last Platinum mission (Recruiter) waits on other people signing up, so creators can hide its reminder for good.
+// The achievement still unlocks when someone uses their code, and Dash comes back once to celebrate platinum.
+const REC_HIDDEN_META = 'dash_recruiter_hidden';
+const REC_HIDDEN_LOCAL = 'povgo_dash_recruiter_hidden';
+const readRecHidden = (uid: string) => { try { return Boolean(JSON.parse(localStorage.getItem(REC_HIDDEN_LOCAL) ?? '{}')[uid]); } catch { return false; } };
+const writeRecHidden = (uid: string) => { try { const m = JSON.parse(localStorage.getItem(REC_HIDDEN_LOCAL) ?? '{}'); m[uid] = true; localStorage.setItem(REC_HIDDEN_LOCAL, JSON.stringify(m)); } catch { /* private mode */ } };
 const writeLocal = (uid: string) => { try { const m = JSON.parse(localStorage.getItem(DONE_LOCAL) ?? '{}'); m[uid] = true; localStorage.setItem(DONE_LOCAL, JSON.stringify(m)); } catch { /* private mode */ } };
 
 function Face({ ring }: { ring: string }) {
@@ -98,6 +104,7 @@ export default function DashHelper() {
   const [bubble, setBubble] = useState(false);
   const [panel, setPanel] = useState(false);
   const [badge, setBadge] = useState<DOMRect | null>(null);
+  const [recHidden, setRecHidden] = useState(false);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -105,6 +112,7 @@ export default function DashHelper() {
     const apply = (u: { id: string; user_metadata?: Record<string, unknown> } | null | undefined) => {
       setUid(u?.id ?? null);
       setRetired(!u || Boolean(u.user_metadata?.[DONE_META]) || readLocal(u.id));
+      setRecHidden(Boolean(u && (u.user_metadata?.[REC_HIDDEN_META] || readRecHidden(u.id))));
       try { setGoldSeen(Boolean(u && JSON.parse(localStorage.getItem(GOLD_SEEN) ?? '{}')[u.id])); } catch { setGoldSeen(false); }
     };
     sb.auth.getSession().then(({ data }) => apply(data.session?.user));
@@ -198,6 +206,13 @@ export default function DashHelper() {
     try { await getSupabase().auth.updateUser({ data: { [DONE_META]: true } }); } catch { /* kept locally anyway */ }
   }, [uid]);
 
+  const hideRecruiter = async () => {
+    setRecHidden(true); setExpanded(false); setIntro(false);
+    if (!uid) return;
+    writeRecHidden(uid);
+    try { await getSupabase().auth.updateUser({ data: { [REC_HIDDEN_META]: true } }); } catch { /* kept locally anyway */ }
+  };
+
   if (!visible) return null;
 
   const wrap = 'fixed right-3 left-3 sm:left-auto sm:w-[340px] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[1250]';
@@ -261,6 +276,8 @@ export default function DashHelper() {
 
   const cur: Step | CreatorStep | null = onLevel2 ? level2 : step;
   if (!cur) return null;
+  const isRec = onLevel2 && cur === 'recruiter';
+  if (isRec && recHidden) return null;
   const m = mission(cur, saves);
   const label = onLevel2 ? `PLATINUM · MISSION ${num2} OF ${LEVEL2.length}` : `MISSION ${num} OF 5`;
   const segs = onLevel2 ? LEVEL2.length : 5;
@@ -279,6 +296,12 @@ export default function DashHelper() {
     return (
       <>
         {styles}
+        {isRec && (
+          <button type="button" onClick={hideRecruiter} aria-label="Hide this reminder for good. You'll still earn Recruiter when someone uses your code."
+            className="fixed right-1.5 z-[1251] grid h-7 w-7 place-items-center rounded-full bg-white text-ink shadow-[0_2px_6px_rgba(19,41,58,.35)] bottom-[calc(4.75rem+env(safe-area-inset-bottom)+34px)] sm:right-[calc(0.75rem-10px)]">
+            <svg viewBox="0 0 24 24" width={12} height={12} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        )}
         <button type="button" onClick={() => setExpanded(true)} aria-expanded="false" aria-label={`${label}: ${m.title}. Tap for help.`}
           className={`${wrap} flex items-center gap-2.5 rounded-full bg-ink py-1 pl-1 pr-3.5 text-left shadow-[0_6px_16px_rgba(19,41,58,.35)] povgo-helper-anim`} style={anim}>
           <Face ring="#FFD23F" />
@@ -316,7 +339,13 @@ export default function DashHelper() {
             <span key={i} className={`h-1.5 flex-1 rounded-full ${i < filled ? 'bg-sun' : 'bg-white/20'}`} />
           ))}
         </div>
-        <div className="mt-3 flex justify-end">
+        {isRec && (
+          <p className="mt-2.5 rounded-xl bg-white/10 px-3 py-1.5 text-[12px] font-semibold leading-snug text-white/85">Waiting on a sign-up? You can hide me. You&apos;ll still earn Recruiter when someone uses your code.</p>
+        )}
+        <div className="mt-3 flex items-center justify-end gap-3">
+          {isRec && (
+            <button type="button" onClick={hideRecruiter} className="text-[13px] font-extrabold text-white/80 underline underline-offset-2">Hide reminder</button>
+          )}
           <button type="button" onClick={showMe}
             className="rounded-full bg-sun px-4 py-1.5 text-[13px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">Show me</button>
         </div>
