@@ -7,6 +7,7 @@ import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
 import { checkRewards } from '@/components/RewardsWatcher';
+import RewardsMap from '@/components/RewardsMap';
 
 const CHECKIN_METERS = 150;
 const DASH = '/achievements/dash-hyped.webp';
@@ -133,6 +134,8 @@ export default function RewardsPage() {
               {check.text && <p role="status" className={`mt-2 text-sm font-bold ${check.ok ? 'text-sun' : 'text-white/85'}`}>{check.text}</p>}
             </section>
           )}
+
+          {signedIn && rows && rows.length > 0 && <RewardsMap rows={rows} />}
 
           {signedIn && rows !== null && (
             <section className="space-y-3">

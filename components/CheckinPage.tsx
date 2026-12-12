@@ -9,6 +9,7 @@ import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
 import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
+import RewardsMap from '@/components/RewardsMap';
 
 const HERE_M = 150; // how close counts as "you're here"
 const NEAR_DEG = 0.015; // ~1.6 km box of nearby spots
@@ -359,6 +360,7 @@ export default function CheckinPage() {
                   </ul>
                 </section>
               )}
+              {rewards.length > 0 && <RewardsMap rows={rewards} me={me} height={220} />}
               <button type="button" onClick={findMe} className="w-full text-center text-sm font-extrabold text-glacier">{finding ? 'Updating…' : 'Update my location'}</button>
             </>
           )}
