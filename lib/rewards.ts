@@ -14,13 +14,13 @@ export const REWARD_ACTIONS: {
 }[] = [
   { id: 'follow_creator', label: 'Follow a creator', target: 'creator', counts: false, hint: 'Follow the creator you pick.' },
   { id: 'follow_count', label: 'Follow X creators', target: null, counts: true, hint: 'Follow any creators, X of them.' },
-  { id: 'save_spot', label: 'Save a spot', target: 'spot', counts: false, hint: 'Save the spot you pick.' },
+  { id: 'save_spot', label: 'Save a spot', target: 'spot', counts: false, hint: 'Save the spot you pick (a new place counts once a creator posts there).' },
   { id: 'save_count', label: 'Save X spots', target: null, counts: true, hint: 'Save any spots, X of them.' },
   { id: 'visit_spot', label: 'Visit a spot', target: 'spot', counts: false, hint: 'Check in at the spot you pick (their phone must be there).' },
   { id: 'visit_count', label: 'Visit X spots', target: null, counts: true, hint: 'Check in or tap Been here at X spots.' },
   { id: 'make_group', label: 'Make X groups', target: null, counts: true, hint: 'Make X saved groups (like "Date night").' },
   { id: 'post_spot', label: 'Pin X new spots (creators)', target: null, counts: true, creatorsOnly: true, hint: 'Creators: X new videos land on the map.' },
-  { id: 'post_at_spot', label: 'Add a video at a spot (creators)', target: 'spot', counts: false, creatorsOnly: true, hint: 'Creators: post a POV at the spot you pick.' },
+  { id: 'post_at_spot', label: 'Add a video at a spot (creators)', target: 'spot', counts: false, creatorsOnly: true, hint: 'Creators: post a POV at the spot you pick. Great with a new place: first POV there wins.' },
   { id: 'earn_achievement', label: 'Earn an achievement', target: 'achievement', counts: false, hint: 'Earn the achievement you pick (any time, even before the reward started).' },
 ];
 
@@ -57,7 +57,8 @@ export const achievementName = (id: string | null) => (ACH_CHOICES.find(([k]) =>
 export type BoardRow = {
   id: string; title: string; action: string; threshold: number; winners_max: number; winners: number; audience: string;
   prize: string; starts_at: string; ends_at: string | null; live: boolean;
-  target_label: string | null; target_video: string | null; progress: number;
+  target_label: string | null; target_video: string | null; target_url: string | null;
+  target_lat: number | null; target_lng: number | null; progress: number;
   won: boolean; won_at: string | null; sent_at: string | null; claim_how: string | null;
 };
 

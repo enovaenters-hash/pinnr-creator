@@ -7,7 +7,8 @@ import { REWARD_ACTIONS, ACH_CHOICES, actionDef, actionPhrase, type RewardAction
 
 type Reward = {
   id: string; title: string; action: RewardAction; target_creator: string | null; target_video: string | null;
-  target_achievement: string | null; threshold: number; winners_max: number; audience: 'all' | 'fans' | 'creators';
+  target_achievement: string | null; target_name: string | null; target_address: string | null;
+  target_lat: number | null; target_lng: number | null; target_url: string | null; threshold: number; winners_max: number; audience: 'all' | 'fans' | 'creators';
   prize: string; claim_how: string; starts_at: string; ends_at: string | null; active: boolean; created_at: string;
 };
 type Winner = { reward_id: string; user_id: string; name: string | null; email: string | null; won_at: string; sent_at: string | null };
@@ -33,6 +34,28 @@ export default function AdminRewards() {
   const [spots, setSpots] = useState<Spot[]>([]);
   const [f, setF] = useState(BLANK);
   const [spotQ, setSpotQ] = useState('');
+  // A spot can be one that's already on POVGo, or any place from a Google Maps link.
+  const [spotMode, setSpotMode] = useState<'existing' | 'link'>('existing');
+  const [link, setLink] = useState('');
+  const [place, setPlace] = useState<{ name: string; address: string | null; lat: number; lng: number; url: string } | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+
+  async function readLink() {
+    setLinkErr(null); setPlace(null);
+    if (!link.trim()) { setLinkErr('Paste a Google Maps link first.'); return; }
+    setLinkBusy(true);
+    try {
+      const { data: s } = await getSupabase().auth.getSession();
+      const res = await fetch('/api/admin/maps-link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token ?? ''}` },
+        body: JSON.stringify({ url: link.trim() }),
+      });
+      const j = await res.json();
+      if (!res.ok) { setLinkErr(j.error || 'Couldn’t read that link.'); return; }
+      setPlace({ name: j.name || '', address: j.address ?? null, lat: j.lat, lng: j.lng, url: j.url });
+    } catch { setLinkErr('Couldn’t read that link. Try again.'); } finally { setLinkBusy(false); }
+  }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [ready, setReady] = useState(true);
@@ -73,7 +96,10 @@ export default function AdminRewards() {
     const t = actionDef(r.action)?.target;
     // Terms read the way users see them: creators by TikTok handle.
     if (t === 'creator') { const c = creators.find((x) => x.id === r.target_creator); return c ? `@${c.tiktok_username}` : null; }
-    if (t === 'spot') { const s = spots.find((x) => x.id === r.target_video); return s ? (s.place_name || s.address) : null; }
+    if (t === 'spot') {
+      if ('target_name' in r && (r as Reward).target_name) return (r as Reward).target_name;
+      const s = spots.find((x) => x.id === r.target_video); return s ? (s.place_name || s.address) : null;
+    }
     if (t === 'achievement') return r.target_achievement;
     return null;
   };
@@ -86,12 +112,16 @@ export default function AdminRewards() {
     if (!f.prize.trim()) { setMsg({ text: 'Describe the prize.', ok: false }); return; }
     if (!f.claim_how.trim()) { setMsg({ text: 'Add how winners claim the prize.', ok: false }); return; }
     if (def.target === 'creator' && !f.target_creator) { setMsg({ text: 'Pick the creator.', ok: false }); return; }
-    if (def.target === 'spot' && !f.target_video) { setMsg({ text: 'Pick the spot.', ok: false }); return; }
+    if (def.target === 'spot' && spotMode === 'existing' && !f.target_video) { setMsg({ text: 'Pick the spot.', ok: false }); return; }
+    if (def.target === 'spot' && spotMode === 'link' && (!place || !place.name.trim())) { setMsg({ text: 'Read a Google Maps link and give the place a name.', ok: false }); return; }
     setBusy(true);
     const row = {
       title: f.title.trim().slice(0, 80), action: f.action,
       target_creator: def.target === 'creator' ? f.target_creator : null,
-      target_video: def.target === 'spot' ? f.target_video : null,
+      target_video: def.target === 'spot' && spotMode === 'existing' ? f.target_video : null,
+      ...(def.target === 'spot' && spotMode === 'link' && place
+        ? { target_name: place.name.trim().slice(0, 120), target_address: place.address, target_lat: place.lat, target_lng: place.lng, target_url: place.url }
+        : {}),
       target_achievement: def.target === 'achievement' ? f.target_achievement : null,
       threshold: def.counts ? Math.min(1000, Math.max(1, Math.round(f.threshold) || 1)) : 1,
       winners_max: Math.min(10000, Math.max(1, Math.round(f.winners_max) || 1)),
@@ -104,7 +134,7 @@ export default function AdminRewards() {
     setBusy(false);
     if (error) { setMsg({ text: error.message, ok: false }); return; }
     setMsg({ text: 'Reward is live. People get a Ping, and it shows on the Rewards page.', ok: true });
-    setF(BLANK); setSpotQ('');
+    setF(BLANK); setSpotQ(''); setLink(''); setPlace(null); setSpotMode('existing');
     load();
   }
 
@@ -133,7 +163,7 @@ export default function AdminRewards() {
       <section className="rounded-2xl bg-white p-5 shadow-sm">
         <h2 className="text-lg font-black">New reward</h2>
         <p className="mb-4 text-xs text-gray-500">The first people to do it win, in the order they qualify. Only what they do after the reward goes live counts (achievements count any time).</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <label className="sm:col-span-2"><span className={field}>Title</span>
             <input className={inputClass} value={f.title} maxLength={80} placeholder="Taco Tuesday challenge" onChange={(e) => set('title', e.target.value)} /></label>
 
@@ -152,10 +182,48 @@ export default function AdminRewards() {
           )}
           {def.target === 'spot' && (
             <div className="sm:col-span-2"><span className={field}>Which spot?</span>
-              <input className={inputClass} value={spotQ} placeholder="Search spots" onChange={(e) => setSpotQ(e.target.value)} />
-              <select className={`${inputClass} mt-2`} size={5} value={f.target_video} onChange={(e) => set('target_video', e.target.value)}>
-                {spotMatches.map((s) => <option key={s.id} value={s.id}>{spotLabel(s)}</option>)}
-              </select></div>
+              <div className="mb-2 inline-flex max-w-full flex-wrap rounded-2xl bg-cloud p-1 text-xs font-extrabold" role="tablist" aria-label="Spot source">
+                {([['existing', 'On POVGo'], ['link', 'New place (Google Maps link)']] as const).map(([k, l]) => (
+                  <button key={k} type="button" role="tab" aria-selected={spotMode === k} onClick={() => setSpotMode(k)}
+                    className={`rounded-full px-3 py-1.5 ${spotMode === k ? 'bg-ink text-white' : 'text-ink/70'}`}>{l}</button>
+                ))}
+              </div>
+              {spotMode === 'existing' ? (
+                <>
+                  <input className={inputClass} value={spotQ} placeholder="Search spots" onChange={(e) => setSpotQ(e.target.value)} />
+                  <ul className="mt-2 max-h-56 overflow-y-auto rounded-2xl border-2 border-gray-200 bg-white" role="listbox" aria-label="Spots">
+                    {spotMatches.length === 0 && <li className="px-4 py-3 text-sm text-gray-500">No spots match. Try a New place link instead.</li>}
+                    {spotMatches.map((s) => (
+                      <li key={s.id} role="option" aria-selected={f.target_video === s.id}>
+                        <button type="button" onClick={() => set('target_video', s.id)}
+                          className={`flex w-full items-center gap-2 border-b border-gray-100 px-4 py-2.5 text-left text-sm last:border-0 ${f.target_video === s.id ? 'bg-sun/40 font-extrabold' : 'hover:bg-frost'}`}>
+                          <span className="min-w-0 flex-1 truncate">{s.place_name || s.address || 'Spot'}</span>
+                          {s.creators && <span className="shrink-0 text-xs text-gray-500">@{s.creators.tiktok_username}</span>}
+                          {f.target_video === s.id && <span aria-hidden="true">✓</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <input className={inputClass} value={link} placeholder="https://maps.app.goo.gl/…" onChange={(e) => setLink(e.target.value)} />
+                    <button type="button" onClick={readLink} disabled={linkBusy} className="shrink-0 rounded-full bg-ink px-4 text-sm font-extrabold text-white">{linkBusy ? 'Reading…' : 'Use link'}</button>
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500">In Google Maps, open the place, tap Share, then Copy link.</p>
+                  {linkErr && <p className="mt-1 text-xs text-red-600">{linkErr}</p>}
+                  {place && (
+                    <div className="mt-2 rounded-2xl bg-frost p-3">
+                      <label className="block"><span className={field}>Place name (users see this)</span>
+                        <input className={inputClass} value={place.name} maxLength={120} placeholder="Name of the place" onChange={(e) => setPlace({ ...place, name: e.target.value })} /></label>
+                      <p className="mt-2 text-xs text-ink/70">{place.address || 'Address not found'} · {place.lat.toFixed(5)}, {place.lng.toFixed(5)} · <a href={place.url} target="_blank" rel="noreferrer" className="font-bold text-glacier">Check on Google Maps</a></p>
+                      <p className="mt-1 text-xs text-ink/60">Check-ins count within 150 m of this point; creator videos within about 90 m.</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           )}
           {def.target === 'achievement' && (
             <label className="sm:col-span-2"><span className={field}>Which achievement?</span>

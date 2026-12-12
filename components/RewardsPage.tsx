@@ -55,6 +55,15 @@ export default function RewardsPage() {
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const me: [number, number] = [pos.coords.latitude, pos.coords.longitude];
       const sb = getSupabase();
+      // Rewards at places from a Google Maps link (no video there yet): the server checks the distance.
+      const { data: placeHits } = await sb.rpc('reward_check_in', { lat: me[0], lng: me[1] });
+      const hit = ((placeHits ?? []) as { place: string }[])[0];
+      if (hit) {
+        setCheck({ busy: false, ok: true, text: `Checked in at ${hit.place}!` });
+        window.dispatchEvent(new Event('povgo:rewards-check'));
+        setTimeout(load, 1200);
+        return;
+      }
       const d = 0.004;
       const { data } = await sb.from('videos').select('id, place_name, address, lat, lng')
         .gte('lat', me[0] - d).lte('lat', me[0] + d).gte('lng', me[1] - d).lte('lng', me[1] + d).limit(200);
@@ -156,6 +165,9 @@ export default function RewardsPage() {
                       {r.ends_at && <span>Ends {new Date(r.ends_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>}
                       {r.audience !== 'all' && <span>{r.audience === 'fans' ? 'Fans only' : 'Creators only'}</span>}
                       {r.target_video && <Link href={`/?focus=${r.target_video}`} className="ml-auto font-extrabold text-glacier">View spot</Link>}
+                      {!r.target_video && r.target_lat !== null && r.target_lng !== null && (
+                        <a href={r.target_url || `https://www.google.com/maps/search/?api=1&query=${r.target_lat},${r.target_lng}`} target="_blank" rel="noreferrer" className="ml-auto font-extrabold text-glacier">Open in Maps</a>
+                      )}
                     </div>
                   </div>
                 );
