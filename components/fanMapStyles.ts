@@ -63,6 +63,17 @@ export const FAN_CSS = `
   .pcard .cz{font-size:10px;font-weight:800;color:#fff;border-radius:999px;padding:1px 8px}
   .pcard .star{font-size:9.5px;font-weight:900;color:var(--ink);background:var(--accent);border-radius:999px;padding:1px 7px}
   #pubmap{flex:1;min-width:0;position:relative;overflow:hidden}
+  .me-btn{width:34px;height:34px;display:grid;place-items:center;background:#fff;color:var(--ink);border:2px solid rgba(0,0,0,.2);border-radius:8px;cursor:pointer;background-clip:padding-box}
+  .me-btn:hover{background:#f4f4f4}
+  .me-btn.on{color:#2FA9E0}
+  .me-btn.wait svg{animation:me-spin 1s linear infinite}
+  @keyframes me-spin{to{transform:rotate(360deg)}}
+  .me-dot{position:relative;width:22px;height:22px}
+  .me-dot span{position:absolute;inset:3px;border-radius:50%;background:#2FA9E0;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);box-sizing:border-box}
+  .me-dot::before{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(47,169,224,.45);animation:me-pulse 2s ease-out infinite}
+  @keyframes me-pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.4);opacity:0}}
+  @media (prefers-reduced-motion: reduce){.me-dot::before,.me-btn.wait svg{animation:none}}
+  .me-note{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:1000;max-width:86%;background:var(--ink);color:#fff;font-size:12.5px;font-weight:700;line-height:1.35;padding:8px 12px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.25);text-align:center}
   /* TEST 1: turn off Leaflet's tile blending (mix-blend-mode: plus-lighter) to see if it's what blanks the TikTok player */
   #pub .leaflet-container img.leaflet-tile{mix-blend-mode:normal}
   .pubright{width:390px;min-width:390px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#0c1c27;position:relative;gap:0}

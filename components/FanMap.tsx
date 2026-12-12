@@ -123,6 +123,11 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
     let disposed = false;
     const pageMode = !embedded;
     let pubmap: Leaflet.Map | null = null;
+    // Live "you are here" dot (only after the person taps the locate button, or if they already allowed location).
+    let meWatch: number | null = null;
+    let meDot: Leaflet.Marker | null = null;
+    let meRing: Leaflet.Circle | null = null;
+    let meLast: [number, number] | null = null;
     let onPlayerMessage: ((e: MessageEvent) => void) | null = null;
     let onFocus: ((e: Event) => void) | null = null;
     let onDocClick: ((e: MouseEvent) => void) | null = null;
@@ -459,11 +464,67 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         pubmap.flyTo(target, 14, { duration: 0.5 });
       }
 
+      // ── Live location: a locate button on the map and a pulsing blue dot that follows you ──
+      function addLocate(map: Leaflet.Map) {
+        if (!('geolocation' in navigator)) return;
+        const Ctl = L.Control.extend({
+          onAdd() {
+            const btn = L.DomUtil.create('button', 'me-btn') as HTMLButtonElement;
+            btn.type = 'button';
+            btn.setAttribute('aria-label', 'Show my location'); btn.title = 'Show my location';
+            btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+            L.DomEvent.disableClickPropagation(btn);
+            L.DomEvent.on(btn, 'click', () => {
+              if (meWatch !== null && meLast) { map.flyTo(meLast, Math.max(map.getZoom(), 15), { duration: 0.5 }); return; }
+              startMe(map, btn, true);
+            });
+            // Already allowed before? Show the dot right away, without moving the map.
+            try {
+              navigator.permissions?.query({ name: 'geolocation' as PermissionName }).then((r) => { if (r.state === 'granted' && meWatch === null) startMe(map, btn, false); }, () => {});
+            } catch { /* older browsers */ }
+            return btn;
+          },
+        });
+        new Ctl({ position: 'topleft' }).addTo(map);
+      }
+      function meNote(map: Leaflet.Map, text: string) {
+        const box = map.getContainer();
+        box.querySelector('.me-note')?.remove();
+        const n = document.createElement('div'); n.className = 'me-note'; n.setAttribute('role', 'status'); n.textContent = text;
+        box.appendChild(n); setTimeout(() => n.remove(), 4000);
+      }
+      function startMe(map: Leaflet.Map, btn: HTMLButtonElement, fly: boolean) {
+        btn.classList.add('wait');
+        let first = true;
+        meWatch = navigator.geolocation.watchPosition((pos) => {
+          if (disposed) return;
+          const ll: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+          meLast = ll;
+          const acc = Math.min(pos.coords.accuracy || 0, 2000);
+          if (!meDot) {
+            meRing = L.circle(ll, { radius: acc, color: '#2FA9E0', weight: 1, opacity: 0.5, fillColor: '#2FA9E0', fillOpacity: 0.12, interactive: false }).addTo(map);
+            meDot = L.marker(ll, {
+              icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div class="me-dot" title="You are here"><span></span></div>' }),
+              zIndexOffset: 2000, keyboard: false, interactive: false,
+            }).addTo(map);
+          } else { meDot.setLatLng(ll); meRing?.setLatLng(ll).setRadius(acc); }
+          btn.classList.remove('wait'); btn.classList.add('on');
+          if (first && fly) map.flyTo(ll, Math.max(map.getZoom(), 15), { duration: 0.6 });
+          first = false;
+        }, (err) => {
+          btn.classList.remove('wait', 'on');
+          if (meWatch !== null) navigator.geolocation.clearWatch(meWatch);
+          meWatch = null;
+          if (fly) meNote(map, err.code === 1 ? 'Location is off for POVGo. Turn it on in your browser settings to see yourself on the map.' : 'Couldn’t find your location. Try again in a moment.');
+        }, { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 });
+      }
+
       function showPub() {
         if (!pubmap) {
           pubmap = L.map('pubmap', { zoomControl: true, scrollWheelZoom: false });
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 19 }).addTo(pubmap);
           pubmap.on('click', () => { if (sheetSpot && isPhone()) closeSheet(); });
+          addLocate(pubmap);
         }
         pubActive.clear(); pubQuery = ''; pubSel = -1; pubVidP = null;
         ($('pubSearch') as HTMLInputElement).value = '';
@@ -1230,6 +1291,8 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       if (onDocClick) document.removeEventListener('click', onDocClick, true);
       if (onGroup) window.removeEventListener('povgo:group', onGroup);
       document.getElementById('pubSheet')?.remove();
+      if (meWatch !== null) navigator.geolocation.clearWatch(meWatch);
+      meWatch = null; meDot = null; meRing = null;
       pubmap?.remove(); pubmap = null;
     };
   }, [initialCreator, embedded, home, view, mine, search, withList]);
