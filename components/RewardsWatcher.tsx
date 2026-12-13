@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { onProgress } from '@/lib/achievements';
-import { actionPhrase, goalOf, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, goalOf, needsFollow, type BoardRow } from '@/lib/rewards';
 
 type Win = { reward_id: string; title: string; prize: string; claim_how: string; won_at: string };
 const QUIET = /^\/(login|signup|reset|admin)(\/|$)/;
@@ -44,6 +44,7 @@ export async function claimReward(r: BoardRow): Promise<{ ok: boolean; text: str
     return { ok: true, text: 'Claim sent! Follow the How to claim steps for your prize.' };
   }
   if (Number(r.winners) >= r.winners_max) return { ok: false, text: 'All the prizes for this one are taken.' };
+  if (needsFollow(r)) return { ok: false, text: `Follow ${r.follow_handle || 'the creator'} first. This prize is for their fans.` };
   if (r.action === 'visit_spot') {
     let pos: [number, number];
     try { pos = await here(); } catch (e) {
@@ -59,6 +60,7 @@ export async function claimReward(r: BoardRow): Promise<{ ok: boolean; text: str
   const now = ((data ?? []) as BoardRow[]).find((x) => x.id === r.id) ?? r;
   if (now.won) return { ok: true, text: 'You won! 🎉' };
   if (Number(now.winners) >= now.winners_max) return { ok: false, text: 'So close! All the prizes were just taken.' };
+  if (needsFollow(now)) return { ok: false, text: `Follow ${now.follow_handle || 'the creator'} first. This prize is for their fans.` };
   const goal = goalOf(now); const have = Math.min(now.progress, goal);
   const todo = actionPhrase(now.action, now.threshold, now.target_label);
   if (now.action === 'visit_spot') return { ok: false, text: `You need to be at ${now.target_label || 'the spot'} to claim this. Check in when you’re there.` };

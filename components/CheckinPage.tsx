@@ -8,7 +8,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
-import { actionPhrase, claimDeadlineText, claimMissed, goalOf, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, followNote, goalOf, needsFollow, type BoardRow } from '@/lib/rewards';
 import RewardsMap from '@/components/RewardsMap';
 import { claimReward } from '@/components/RewardsWatcher';
 
@@ -318,6 +318,9 @@ export default function CheckinPage() {
                         </div>
                         <p className="mt-1 text-[15px] font-black leading-tight">{r.title}</p>
                         <p className="text-[13px] font-bold text-ink/80">First {r.winners_max} to {actionPhrase(r.action, r.threshold, r.target_label).replace(/^./, (c) => c.toLowerCase())} win: <span className="font-black text-ink">{r.prize}</span></p>
+                        {!r.won && followNote(r) && (
+                          <p className="mt-1 text-[12.5px] font-extrabold text-ink">{needsFollow(r) ? '🔒' : '✓'} {followNote(r)}{needsFollow(r) && r.follow_handle ? <> · <Link href={`/c/${r.follow_handle.replace(/^@/, '')}`} className="text-glacier underline">Follow {r.follow_handle}</Link></> : ''}</p>
+                        )}
                         {r.won ? (
                           <Link href="/rewards#prizes" className="mt-2 inline-block rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">{r.claimed_at ? 'Claim sent · see steps' : claimMissed(r) ? 'Claim deadline passed' : 'See how to claim'}</Link>
                         ) : (

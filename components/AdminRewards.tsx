@@ -10,14 +10,14 @@ type Reward = {
   target_achievement: string | null; target_name: string | null; target_address: string | null;
   target_lat: number | null; target_lng: number | null; target_url: string | null; threshold: number; winners_max: number; audience: 'all' | 'fans' | 'creators';
   prize: string; claim_how: string; starts_at: string; ends_at: string | null; active: boolean; created_at: string;
-  claim_by?: string | null; claim_days?: number | null;
+  claim_by?: string | null; claim_days?: number | null; require_follow?: string | null;
 };
 type Winner = { reward_id: string; user_id: string; name: string | null; email: string | null; won_at: string; sent_at: string | null; claimed_at?: string | null };
 type Creator = { id: string; tiktok_username: string; display_name: string | null };
 type Spot = { id: string; place_name: string | null; address: string | null; creators: { tiktok_username: string } | null };
 
 const BLANK = {
-  title: '', action: 'save_count' as RewardAction, target_creator: '', target_video: '', target_achievement: 'certified-star',
+  title: '', action: 'save_count' as RewardAction, target_creator: '', require_follow: '', target_video: '', target_achievement: 'certified-star',
   threshold: 5, winners_max: 10, audience: 'all' as Reward['audience'], prize: '', claim_how: '', ends_at: '',
   claim_mode: 'none' as 'none' | 'date' | 'days', claim_by: '', claim_days: 7,
 };
@@ -105,8 +105,10 @@ export default function AdminRewards() {
     if (t === 'achievement') return r.target_achievement;
     return null;
   };
-  const terms = (r: { action: string; threshold: number; winners_max: number; target_creator: string | null; target_video: string | null; target_achievement: string | null }) =>
-    `First ${r.winners_max} to ${actionPhrase(r.action, r.threshold, targetName(r)).replace(/^./, (c) => c.toLowerCase())} win`;
+  const handleOf = (id?: string | null) => { const c = id ? creators.find((x) => x.id === id) : null; return c ? `@${c.tiktok_username}` : null; };
+  const terms = (r: { action: string; threshold: number; winners_max: number; target_creator: string | null; target_video: string | null; target_achievement: string | null; require_follow?: string | null }) =>
+    `First ${r.winners_max} to ${actionPhrase(r.action, r.threshold, targetName(r)).replace(/^./, (c) => c.toLowerCase())} win`
+    + (r.require_follow && handleOf(r.require_follow) ? ` (must follow ${handleOf(r.require_follow)})` : '');
 
   async function create() {
     setMsg(null);
@@ -119,6 +121,7 @@ export default function AdminRewards() {
     if (def.target === 'spot' && spotMode === 'link' && (!place || !place.name.trim())) { setMsg({ text: 'Read a Google Maps link and give the place a name.', ok: false }); return; }
     setBusy(true);
     const row = {
+      ...(f.require_follow ? { require_follow: f.require_follow } : {}),
       title: f.title.trim().slice(0, 80), action: f.action,
       target_creator: def.target === 'creator' ? f.target_creator : null,
       target_video: def.target === 'spot' && spotMode === 'existing' ? f.target_video : null,
@@ -160,7 +163,7 @@ export default function AdminRewards() {
   if (!ready) return <p className="text-sm text-gray-600">Rewards need <code>supabase/rewards.sql</code> run in Supabase first.</p>;
 
   const preview = f.title.trim()
-    ? `${terms({ ...f, target_creator: f.target_creator || null, target_video: f.target_video || null, target_achievement: f.target_achievement, threshold: def.counts ? f.threshold : 1 })}: ${f.prize.trim() || '…'}`
+    ? `${terms({ ...f, require_follow: f.require_follow || null, target_creator: f.target_creator || null, target_video: f.target_video || null, target_achievement: f.target_achievement, threshold: def.counts ? f.threshold : 1 })}: ${f.prize.trim() || '…'}`
       + (f.claim_mode === 'date' && f.claim_by ? ` · Claim by ${new Date(`${f.claim_by}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
         : f.claim_mode === 'days' ? ` · Claim within ${f.claim_days} day${f.claim_days === 1 ? '' : 's'} of winning` : '')
     : '';
@@ -238,6 +241,13 @@ export default function AdminRewards() {
                 {ACH_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select></label>
           )}
+
+          <label className="sm:col-span-2"><span className={field}>Must also follow (optional)</span>
+            <select className={inputClass} value={f.require_follow} onChange={(e) => set('require_follow', e.target.value)}>
+              <option value="">No follow needed</option>
+              {creators.map((c) => <option key={c.id} value={c.id}>{c.display_name ? `${c.display_name} (@${c.tiktok_username})` : `@${c.tiktok_username}`}</option>)}
+            </select>
+            <span className="mt-1 block text-xs text-gray-500">Only fans of this creator can win. People who don&apos;t follow them yet see a Follow button and can&apos;t claim until they do.</span></label>
 
           {def.counts && (
             <label><span className={field}>X (how many)</span>

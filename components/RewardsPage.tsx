@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
-import { actionPhrase, claimDeadlineText, claimMissed, goalOf, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, followNote, goalOf, needsFollow, type BoardRow } from '@/lib/rewards';
 import { checkRewards, claimReward } from '@/components/RewardsWatcher';
 import RewardsMap from '@/components/RewardsMap';
 
@@ -39,6 +39,20 @@ export default function RewardsPage() {
     const { data, error } = await sb.rpc('rewards_board');
     setRows(error ? [] : ((data ?? []) as BoardRow[]));
   }, []);
+
+  const [following, setFollowing] = useState<string | null>(null);
+  const followNow = useCallback(async (r: BoardRow) => {
+    if (!r.require_follow) return;
+    setFollowing(r.id);
+    const sb = getSupabase();
+    const { data: s } = await sb.auth.getSession();
+    const uid = s.session?.user.id;
+    const { error } = uid ? await sb.from('follows').insert({ user_id: uid, creator_id: r.require_follow }) : { error: null };
+    setFollowing(null);
+    if (error && error.code !== '23505') { setClaimMsg((m) => ({ ...m, [r.id]: { ok: false, text: 'Couldn’t follow. Try again.' } })); return; }
+    window.dispatchEvent(new Event('povgo:rewards-check'));
+    load();
+  }, [load]);
 
   const claim = useCallback(async (r: BoardRow) => {
     setClaiming(r.id);
@@ -181,6 +195,14 @@ export default function RewardsPage() {
                       </div>
                       <span className="text-xs font-extrabold text-ink/70">{have} of {goal}</span>
                     </div>
+                    {r.require_follow && (
+                      <div className={`mt-3 flex items-center gap-2 rounded-2xl px-3 py-2 text-[13px] font-extrabold ${needsFollow(r) ? 'bg-sun/40' : 'bg-green-50 text-green-800'}`}>
+                        <span className="flex-1">{needsFollow(r) ? `🔒 ${followNote(r)}` : `✓ You follow ${r.follow_handle || 'the creator'}`}</span>
+                        {needsFollow(r) && (
+                          <button type="button" onClick={() => followNow(r)} disabled={following === r.id} className="shrink-0 rounded-full bg-ink px-3 py-1 text-[12px] font-extrabold text-white">{following === r.id ? '…' : 'Follow'}</button>
+                        )}
+                      </div>
+                    )}
                     <button type="button" onClick={() => claim(r)} disabled={claiming === r.id || !left}
                       className={`mt-3 w-full rounded-full py-2 text-[14px] font-extrabold ${left ? 'bg-sun text-ink shadow-[0_2px_0_#E0B41C]' : 'bg-gray-100 text-gray-400'}`}>
                       {claiming === r.id ? 'Checking…' : left ? 'Claim reward' : 'All prizes taken'}

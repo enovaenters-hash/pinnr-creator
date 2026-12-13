@@ -5,7 +5,7 @@ import type * as Leaflet from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { PIN_PATH, INK } from '@/lib/brand';
-import { actionPhrase, claimDeadlineText, claimMissed, type BoardRow } from '@/lib/rewards';
+import { actionPhrase, claimDeadlineText, claimMissed, followNote, needsFollow, type BoardRow } from '@/lib/rewards';
 
 type Pt = { r: BoardRow; lat: number; lng: number };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -84,6 +84,7 @@ export default function RewardsMap({ rows, me, height = 260, onPick, onClaim }: 
         return `<div style="padding:6px 0;border-top:1px solid #13293A14"><div style="font-size:11px;font-weight:900;letter-spacing:.04em;color:#13293A99">🎁 ${p.r.won ? 'YOU WON' : left ? `${left} OF ${p.r.winners_max} LEFT` : 'ALL WON'}</div>`
           + `<div style="font-size:14px;font-weight:900;color:#13293A;margin-top:2px">${esc(p.r.title)}</div>`
           + `<div style="font-size:12.5px;font-weight:700;color:#13293Acc;margin-top:2px">${esc(terms)}: <b>${esc(p.r.prize)}</b></div>`
+          + (!p.r.won && followNote(p.r) ? `<div style="margin-top:4px;font-size:12px;font-weight:800">${needsFollow(p.r) ? '🔒' : '✓'} ${esc(followNote(p.r)!)}${needsFollow(p.r) && p.r.follow_handle ? ` · <a href="/c/${esc(p.r.follow_handle.replace(/^@/, ''))}" style="color:#1C7FB0">Follow</a>` : ''}</div>` : '')
           + (p.r.won ? '<div style="margin-top:4px;font-size:12.5px"><a href="/rewards#prizes" style="font-weight:800;color:#1C7FB0">How to claim</a></div>' : '')
           + (msgs.current[p.r.id] ? `<div role="status" style="margin-top:4px;font-size:12px;font-weight:800;color:${msgs.current[p.r.id].ok ? '#166534' : '#13293Acc'}">${esc(msgs.current[p.r.id].text)}</div>` : '')
           + (!p.r.sent_at && !p.r.claimed_at && !claimMissed(p.r) && claimDeadlineText(p.r) ? `<div style="margin-top:4px;font-size:12px;font-weight:800">⏰ ${esc(claimDeadlineText(p.r)!)}</div>` : '')
