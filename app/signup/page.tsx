@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
 import EmailCode from '@/components/EmailCode';
+import { cleanRef, rememberRef, savedRef } from '@/lib/referral';
 
 /**
  * One sign-up for everyone. "I'm a creator" is a switch that reveals the TikTok username field
@@ -19,6 +20,8 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [referral, setReferral] = useState('');
+  // Came in through a referral link: the code is already filled in, so we don't ask for it.
+  const [fromLink, setFromLink] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [checkEmail, setCheckEmail] = useState(false);
@@ -26,8 +29,8 @@ export default function SignupPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setCreator(q.get('as') === 'creator');
-    const ref = (q.get('ref') ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 20);
-    if (ref) setReferral(ref);
+    const ref = cleanRef(q.get('ref')) || savedRef();
+    if (ref) { setReferral(ref); setFromLink(true); rememberRef(ref); }
   }, []);
 
   async function onSubmit(e: React.FormEvent) {
@@ -37,10 +40,10 @@ export default function SignupPage() {
     const display = name.trim().slice(0, 40);
     let meta: Record<string, string>;
     const code = referral.trim().toUpperCase();
-    if (!/^[A-Z0-9]{3,20}$/.test(code)) { setError('Enter the referral code from the creator who invited you.'); return; }
+    if (!/^[A-Z0-9]{3,20}$/.test(code)) { setFromLink(false); setError('Enter the referral code from the creator who invited you.'); return; }
     // Friendly check first. If the check isn't set up yet we carry on and let the database decide.
     const { data: okCode, error: codeErr } = await supabase.rpc('check_referral_code', { p_code: code });
-    if (!codeErr && okCode === false) { setError('That referral code isn’t valid. Check it with the person who invited you.'); return; }
+    if (!codeErr && okCode === false) { setFromLink(false); setError('That referral code isn’t valid. Check it with the person who invited you.'); return; }
 
     if (creator) {
       const username = handle.replace(/^@/, '').trim().toLowerCase();
@@ -98,12 +101,19 @@ export default function SignupPage() {
             <span className="text-xs font-medium text-gray-600">Password</span>
             <PasswordField id="signup-password" value={password} onChange={setPassword} autoComplete="new-password" minLength={6} />
           </label>
+          {fromLink && referral ? (
+            <p className="rounded-2xl bg-frost px-4 py-2.5 text-sm font-bold text-ink">
+              ✓ You were invited with code <span className="tracking-wide">{referral}</span>.{' '}
+              <button type="button" onClick={() => setFromLink(false)} className="font-semibold text-glacier underline">Change</button>
+            </p>
+          ) : (
           <label className="block">
             <span className="text-xs font-medium text-gray-600">Referral code</span>
             <input id="signup-referral" className={`${inputClass} mt-1 uppercase tracking-wide`} value={referral}
               onChange={(e) => setReferral(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
               placeholder="From the creator who invited you" autoCapitalize="characters" autoCorrect="off" maxLength={20} required />
           </label>
+          )}
           <Switch id="signup-creator" on={creator} onChange={setCreator} label="I’m a creator" hint="Your TikTok spots go on the map." />
           {creator && (
             <label className="block">
