@@ -62,6 +62,8 @@ export type BoardRow = {
   won: boolean; won_at: string | null; sent_at: string | null; claim_how: string | null; claimed_at?: string | null;
   /** When this winner must claim by (fixed date, or N days after they won). Null = no deadline. */
   claim_deadline?: string | null; claim_days?: number | null;
+  /** Optional "must be following" requirement (supabase/rewards-follow-required.sql). */
+  require_follow?: string | null; follow_handle?: string | null; follow_ok?: boolean | null;
 };
 
 const shortDate = (d: string) => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -77,3 +79,9 @@ export function claimDeadlineText(r: Pick<BoardRow, 'claim_deadline' | 'claim_da
 
 /** Steps needed for this reward (yes/no actions need 1). */
 export const goalOf = (r: { action: string; threshold: number }) => (actionDef(r.action)?.counts ? r.threshold : 1);
+
+/** True when the reward needs a follow this person hasn't given yet. */
+export const needsFollow = (r: Pick<BoardRow, 'require_follow' | 'follow_ok'>) => Boolean(r.require_follow) && r.follow_ok === false;
+/** "Follow @name to qualify", or null when there is no requirement. */
+export const followNote = (r: Pick<BoardRow, 'require_follow' | 'follow_handle'>) =>
+  r.require_follow ? `You must follow ${r.follow_handle || 'the creator'} to win` : null;
