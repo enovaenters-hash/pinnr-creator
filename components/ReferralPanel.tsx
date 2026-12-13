@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { inputClass } from '@/components/AuthCard';
-import { shareUrl } from '@/lib/brand';
+import { referralLink } from '@/lib/referral';
 
 type Code = { id: string; code: string };
+type Level = { level: number; people: number };
 type Stat = { code: string | null; total: number; d1: number; d7: number; d30: number };
 
 const MAX_CODES = 3;
@@ -18,6 +19,7 @@ const MAX_CODES = 3;
 export default function ReferralPanel({ creatorId }: { creatorId: string }) {
   const [codes, setCodes] = useState<Code[]>([]);
   const [stats, setStats] = useState<Stat[]>([]);
+  const [lineage, setLineage] = useState<Level[] | null>(null);
   const [ready, setReady] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
@@ -26,10 +28,13 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
 
   const load = useCallback(async () => {
     const supabase = getSupabase();
-    const [c, s] = await Promise.all([
+    const [c, s, l] = await Promise.all([
       supabase.from('referral_codes').select('id, code').eq('creator_id', creatorId).order('created_at'),
       supabase.rpc('referral_stats'),
+      supabase.rpc('referral_lineage'),
     ]);
+    // Lineage needs supabase/referral-lineage.sql; until it has been run we just don't show it.
+    setLineage(l.error ? null : ((l.data ?? []) as Record<string, unknown>[]).map((r) => ({ level: Number(r.level), people: Number(r.people) || 0 })));
     if (c.error) { setReady(false); setLoaded(true); return; }
     setCodes((c.data ?? []) as Code[]);
     setStats(((s.data ?? []) as Record<string, unknown>[]).map((r) => ({
@@ -70,8 +75,8 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
   }
 
   async function copy(code: string) {
-    const link = shareUrl(`/signup?ref=${code}`);
-    try { await navigator.clipboard.writeText(link); setMsg({ text: 'Signup link copied. The code is filled in for them.', ok: true }); }
+    const link = referralLink(code);
+    try { await navigator.clipboard.writeText(link); setMsg({ text: 'Link copied. Anyone who joins from it is counted for you, with no code to type.', ok: true }); }
     catch { setMsg({ text: link, ok: true }); }
   }
 
@@ -167,6 +172,23 @@ export default function ReferralPanel({ creatorId }: { creatorId: string }) {
       )}
       {loaded && codes.length === 0 && house.length === 0 && (
         <p className="text-sm text-gray-500 mt-3">You don’t have a code yet. Type one above to get started.</p>
+      )}
+      {lineage && lineage.length > 0 && (
+        <div className="mt-4 border-t border-gray-100 pt-3" aria-label="Your network">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">Your network</h3>
+            <span className="text-sm font-bold">{lineage.reduce((n, x) => n + x.people, 0)} in all</span>
+          </div>
+          <p className="text-xs text-gray-500 mt-0.5">People who joined through you, then through the creators you invited, and so on. Numbers only, no names.</p>
+          <ul className="mt-2 space-y-1">
+            {lineage.map((x) => (
+              <li key={x.level} className="flex items-center justify-between rounded-xl bg-frost px-3 py-1.5 text-sm">
+                <span className="font-medium">{x.level === 1 ? 'Level 1 · joined with your code' : x.level === 2 ? 'Level 2 · joined through creators you invited' : `Level ${x.level}`}</span>
+                <span className="font-bold">{x.people}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
