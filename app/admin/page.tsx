@@ -217,6 +217,8 @@ function LocationsTab({ videos, creators, onSave }: {
   const [state, setState] = useState<'all' | 'mapped' | 'needs' | 'hidden'>('all');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
+  // The video floating on screen so it can be watched while editing.
+  const [peek, setPeek] = useState<PublicVideo | null>(null);
   const term = q.trim().toLowerCase();
 
   const shown = videos.filter((v) =>
@@ -245,10 +247,15 @@ function LocationsTab({ videos, creators, onSave }: {
         {shown.slice(0, 200).map((v) => (
           <li key={v.id} className="card p-3">
             <div className="flex items-start gap-3">
-              <div className="flex-1 min-w-0"><MiniSpot v={v} showStatus /></div>
-              <button onClick={() => setEditing(editing === v.id ? null : v.id)} className="text-sm text-blue-600 font-medium shrink-0">
-                {editing === v.id ? 'Close' : 'Edit'}
-              </button>
+              <div className="flex-1 min-w-0"><MiniSpot v={v} showStatus onPlay={() => setPeek(v)} /></div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <button onClick={() => setEditing(editing === v.id ? null : v.id)} className="text-sm text-blue-600 font-medium">
+                  {editing === v.id ? 'Close' : 'Edit'}
+                </button>
+                <button onClick={() => setPeek(peek?.id === v.id ? null : v)} className="text-xs text-gray-500 font-medium">
+                  {peek?.id === v.id ? 'Hide video' : '▶ Watch'}
+                </button>
+              </div>
             </div>
             {editing === v.id && (
               <VideoEditForm video={v} onCancel={() => setEditing(null)}
@@ -258,6 +265,8 @@ function LocationsTab({ videos, creators, onSave }: {
         ))}
       </ul>
       {shown.length > 200 && <p className="text-xs text-gray-500 mt-2">Showing first 200 — narrow with filters.</p>}
+      {peek && <div aria-hidden="true" className="h-80" />}
+      {peek && <VideoPeek v={peek} onClose={() => setPeek(null)} />}
     </div>
   );
 }
@@ -337,12 +346,43 @@ function CreatorsTab({ creators, videos, me, onDelete, onHide }: {
 
 // ─── Shared bits ────────────────────────────────────────────────────────────────
 
-function MiniSpot({ v, showStatus }: { v: PublicVideo; showStatus?: boolean }) {
+/** A small floating player that stays on screen while you edit, so you can watch the video and fill in the spot. */
+function VideoPeek({ v, onClose }: { v: PublicVideo; onClose: () => void }) {
+  const [big, setBig] = useState(false);
+  const handle = v.creators?.tiktok_username;
+  return (
+    <div role="dialog" aria-label="Video preview"
+      className={`fixed bottom-3 right-3 z-[60] overflow-hidden rounded-2xl bg-ink text-white shadow-2xl ${big ? 'w-[min(92vw,360px)]' : 'w-[170px]'}`}>
+      <div className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
+        <span className="min-w-0 flex-1 truncate font-bold">{v.place_name || (handle ? `@${handle}` : 'Video')}</span>
+        <button type="button" onClick={() => setBig((b) => !b)} className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 font-bold">{big ? 'Smaller' : 'Bigger'}</button>
+        <button type="button" onClick={onClose} aria-label="Close video" className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 font-bold">✕</button>
+      </div>
+      <div className="aspect-[9/16] w-full bg-black">
+        <iframe key={v.tiktok_id} title="Video preview" className="h-full w-full border-0"
+          src={`https://www.tiktok.com/player/v1/${encodeURIComponent(v.tiktok_id)}?autoplay=1&description=1&music_info=0`}
+          allow="autoplay; encrypted-media; fullscreen" allowFullScreen />
+      </div>
+      {handle && (
+        <a href={`https://www.tiktok.com/@${handle}/video/${v.tiktok_id}`} target="_blank" rel="noopener noreferrer"
+          className="block px-2.5 py-1.5 text-center text-[11px] font-bold text-sun">Won&apos;t play? Open on TikTok ↗</a>
+      )}
+    </div>
+  );
+}
+
+function MiniSpot({ v, showStatus, onPlay }: { v: PublicVideo; showStatus?: boolean; onPlay?: () => void }) {
+  const thumb = v.cover_url
+    ? <img src={v.cover_url} referrerPolicy="no-referrer" alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} className="w-10 h-14 object-cover rounded bg-gray-100 shrink-0" />
+    : <div className="w-10 h-14 rounded bg-gray-100 shrink-0" />;
   return (
     <div className="flex gap-3 min-w-0">
-      {v.cover_url
-        ? <img src={v.cover_url} referrerPolicy="no-referrer" alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} className="w-10 h-14 object-cover rounded bg-gray-100 shrink-0" />
-        : <div className="w-10 h-14 rounded bg-gray-100 shrink-0" />}
+      {onPlay ? (
+        <button type="button" onClick={onPlay} aria-label="Watch this video" className="relative h-14 w-10 shrink-0 rounded">
+          {thumb}
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded bg-black/30 text-sm text-white">▶</span>
+        </button>
+      ) : thumb}
       <div className="min-w-0">
         <p className="text-sm font-medium truncate">{v.place_name || <span className="text-gray-400">No place name</span>}</p>
         <p className="text-xs text-gray-500 truncate">{v.address || v.caption}</p>
