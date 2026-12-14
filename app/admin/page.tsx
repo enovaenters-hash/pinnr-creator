@@ -98,6 +98,16 @@ export default function AdminPage() {
       : `@${c.tiktok_username} is public again.` });
   }
 
+  /** Pull a creator's last 100 videos and add the ones we don't have yet. Returns a one-line result. */
+  async function pullVideos(c: Creator): Promise<string> {
+    const r = await api('/api/admin/sync-creator', { method: 'POST', body: JSON.stringify({ creatorId: c.id, count: 100 }) }) as
+      { checked: number; added: number; mapped: number; tagged: number; pending: number };
+    await load();
+    const skipped = Math.max(0, r.checked - r.added);
+    return `Checked ${r.checked} videos: ${r.added} new added, ${skipped} already uploaded (skipped).`
+      + (r.added ? ` ${r.tagged + r.mapped} placed on the map${r.pending > 0 ? `, ${r.pending} still to place (press again or wait for the next sync)` : ''}.` : '');
+  }
+
   /** Permanently remove a creator: their login, profile, videos and any Featured Location of theirs. */
   async function deleteCreator(c: Creator) {
     const { error } = await getSupabase().rpc('admin_delete_creator', { target: c.id });
@@ -145,7 +155,7 @@ export default function AdminPage() {
         {tab === 'businesses' && <AdminBusinesses videos={videos} />}
         {tab === 'creatormaps' && <AdminCreatorMaps />}
         {tab === 'rewards' && <AdminRewards />}
-        {tab === 'creators' && <CreatorsTab creators={creators} videos={videos} me={me} onDelete={deleteCreator} onHide={setCreatorHidden}
+        {tab === 'creators' && <CreatorsTab creators={creators} videos={videos} me={me} onDelete={deleteCreator} onHide={setCreatorHidden} onPull={pullVideos}
           onEditVideos={(c) => { setLocCreator(c.id); setTab('locations'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       </div>
     </main>
@@ -276,10 +286,13 @@ function LocationsTab({ videos, creators, onSave, creator, setCreator }: {
 
 // ─── Creators ───────────────────────────────────────────────────────────────────
 
-function CreatorsTab({ creators, videos, me, onDelete, onHide, onEditVideos }: {
+function CreatorsTab({ creators, videos, me, onDelete, onHide, onEditVideos, onPull }: {
   creators: Creator[]; videos: PublicVideo[]; me: string | null; onDelete: (c: Creator) => Promise<boolean>;
   onHide: (c: Creator, hidden: boolean) => Promise<void>; onEditVideos: (c: Creator) => void;
+  onPull: (c: Creator) => Promise<string>;
 }) {
+  const [pulling, setPulling] = useState<string | null>(null);
+  const [pullMsg, setPullMsg] = useState<Record<string, { text: string; err?: boolean }>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -310,6 +323,16 @@ function CreatorsTab({ creators, videos, me, onDelete, onHide, onEditVideos }: {
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <button onClick={() => onEditVideos(c)} className="px-3 py-1.5 rounded-full border border-blue-300 text-blue-700 font-semibold hover:bg-blue-50">Edit videos</button>
+            <button disabled={pulling !== null}
+              onClick={async () => {
+                setPulling(c.id); setPullMsg((m) => ({ ...m, [c.id]: { text: 'Pulling the last 100 videos… this can take up to a minute.' } }));
+                try { const text = await onPull(c); setPullMsg((m) => ({ ...m, [c.id]: { text } })); }
+                catch (e) { setPullMsg((m) => ({ ...m, [c.id]: { text: (e as Error).message, err: true } })); }
+                setPulling(null);
+              }}
+              className="px-3 py-1.5 rounded-full border border-blue-300 text-blue-700 font-semibold hover:bg-blue-50 disabled:opacity-50">
+              {pulling === c.id ? 'Pulling…' : 'Pull 100 videos'}
+            </button>
             <Link href={`/c/${c.tiktok_username}`} className="px-3 py-1.5 rounded-full border border-gray-200 hover:border-gray-400">Page</Link>
             <a href={`https://www.tiktok.com/@${c.tiktok_username}`} target="_blank" rel="noopener" className="px-3 py-1.5 rounded-full border border-gray-200 hover:border-gray-400">TikTok ↗</a>
             {c.id !== me && (
@@ -323,6 +346,9 @@ function CreatorsTab({ creators, videos, me, onDelete, onHide, onEditVideos }: {
                 className="px-3 py-1.5 rounded-full border border-red-200 text-red-600 hover:bg-red-50">Delete</button>
             )}
           </div>
+          {pullMsg[c.id] && (
+            <p role="status" className={`w-full text-xs ${pullMsg[c.id].err ? 'text-red-600' : 'text-gray-700'}`}>{pullMsg[c.id].text}</p>
+          )}
           {confirming === c.id && (
             <div className="w-full mt-1 p-3 rounded-lg bg-red-50 border border-red-200 text-sm">
               <p className="text-red-800">
