@@ -25,19 +25,20 @@ export async function syncCreator(
   creator: { id: string; tiktok_username: string; display_name: string | null },
   admin: SupabaseClient | null,
   maxLookups = 15,
+  count = 20, // how many of their latest videos to look at (an admin can ask for 100)
 ): Promise<SyncResult> {
   // Today every creator syncs from TikTok; another platform plugs in here via getProvider().
   const provider = getProvider('tiktok')!;
   let latest: RawVideo[];
   try {
-    latest = await provider.fetchLatest(creator.tiktok_username, 20);
+    latest = await provider.fetchLatest(creator.tiktok_username, count);
   } catch (e) {
     // The no-login source failed. If this creator connected their account, fall back to the
     // official API (no location tags and shorter captions, but better than nothing).
     const token = admin && provider.oauth ? await freshAccessToken(admin, creator.id, provider) : null;
     if (!token || !provider.oauth) throw new SyncError(502, (e as Error).message);
     try {
-      latest = await provider.oauth.fetchOwnVideos(token, creator.tiktok_username, 20);
+      latest = await provider.oauth.fetchOwnVideos(token, creator.tiktok_username, count);
     } catch {
       throw new SyncError(502, (e as Error).message);
     }
