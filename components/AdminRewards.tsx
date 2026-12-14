@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { inputClass } from '@/components/AuthCard';
 import { REWARD_ACTIONS, ACH_CHOICES, actionDef, actionPhrase, type RewardAction } from '@/lib/rewards';
@@ -35,6 +35,9 @@ export default function AdminRewards() {
   const [creators, setCreators] = useState<Creator[]>([]);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [f, setF] = useState(BLANK);
+  // The reward being edited (null = making a new one).
+  const [editing, setEditing] = useState<Reward | null>(null);
+  const formRef = useRef<HTMLElement>(null);
   const [spotQ, setSpotQ] = useState('');
   // A spot can be one that's already on POVGo, or any place from a Google Maps link.
   const [spotMode, setSpotMode] = useState<'existing' | 'link'>('existing');
@@ -80,6 +83,9 @@ export default function AdminRewards() {
   useEffect(() => { load(); }, [load]);
 
   const def = actionDef(f.action)!;
+  // Once someone has won, the challenge itself (what to do, where, how many) can't change under them.
+  const lockedCore = Boolean(editing && winners.some((w) => w.reward_id === editing.id));
+  const lockCls = lockedCore ? 'pointer-events-none opacity-60' : '';
   const set = <K extends keyof typeof BLANK>(k: K, v: (typeof BLANK)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const spotLabel = (s: Spot) => `${s.place_name || s.address || 'Spot'}${s.creators ? ` · @${s.creators.tiktok_username}` : ''}`;
@@ -110,7 +116,7 @@ export default function AdminRewards() {
     `First ${r.winners_max} to ${actionPhrase(r.action, r.threshold, targetName(r)).replace(/^./, (c) => c.toLowerCase())} win`
     + (r.require_follow && handleOf(r.require_follow) ? ` (must follow ${handleOf(r.require_follow)})` : '');
 
-  async function create() {
+  async function save() {
     setMsg(null);
     if (!f.title.trim()) { setMsg({ text: 'Give the reward a title.', ok: false }); return; }
     if (!f.prize.trim()) { setMsg({ text: 'Describe the prize.', ok: false }); return; }
@@ -119,6 +125,10 @@ export default function AdminRewards() {
     if (def.target === 'creator' && !f.target_creator) { setMsg({ text: 'Pick the creator.', ok: false }); return; }
     if (def.target === 'spot' && spotMode === 'existing' && !f.target_video) { setMsg({ text: 'Pick the spot.', ok: false }); return; }
     if (def.target === 'spot' && spotMode === 'link' && (!place || !place.name.trim())) { setMsg({ text: 'Read a Google Maps link and give the place a name.', ok: false }); return; }
+    if (editing) {
+      const n = winners.filter((w) => w.reward_id === editing.id).length;
+      if (Math.round(f.winners_max) < n) { setMsg({ text: `${n} people have already won, so winners can't go below ${n}.`, ok: false }); return; }
+    }
     setBusy(true);
     const row = {
       ...(f.require_follow ? { require_follow: f.require_follow } : {}),
@@ -138,12 +148,59 @@ export default function AdminRewards() {
       claim_days: f.claim_mode === 'days' ? Math.min(365, Math.max(1, Math.round(f.claim_days) || 1)) : null,
       active: true,
     };
+    if (editing) {
+      // Editing: write every field (so cleared ones are really cleared). Winners keep their prizes.
+      const spotLink = def.target === 'spot' && spotMode === 'link' && place;
+      const upd: Record<string, unknown> = {
+        ...row,
+        require_follow: f.require_follow || null,
+        target_name: spotLink ? place.name.trim().slice(0, 120) : null,
+        target_address: spotLink ? place.address : null,
+        target_lat: spotLink ? place.lat : null,
+        target_lng: spotLink ? place.lng : null,
+        target_url: spotLink ? place.url : null,
+        active: editing.active,
+      };
+      // With winners, the challenge itself is locked, so nothing there changes.
+      if (lockedCore) { for (const k of ['action', 'target_creator', 'target_video', 'target_achievement', 'target_name', 'target_address', 'target_lat', 'target_lng', 'target_url', 'threshold']) delete upd[k]; }
+      // A changed challenge starts counting from now, so old activity doesn't win it instantly.
+      const changed = !lockedCore && (editing.action !== row.action || editing.target_creator !== row.target_creator || editing.target_video !== row.target_video
+        || editing.target_achievement !== row.target_achievement || editing.threshold !== row.threshold || (editing.target_lat ?? null) !== (upd.target_lat ?? null) || (editing.target_lng ?? null) !== (upd.target_lng ?? null));
+      if (changed) upd.starts_at = new Date().toISOString();
+      const { error } = await getSupabase().from('rewards').update(upd).eq('id', editing.id);
+      setBusy(false);
+      if (error) { setMsg({ text: error.message, ok: false }); return; }
+      setMsg({ text: changed ? 'Saved. The challenge changed, so it counts from now.' : 'Saved. Changes show right away.', ok: true });
+      stopEditing(false);
+      load();
+      return;
+    }
     const { error } = await getSupabase().from('rewards').insert(row);
     setBusy(false);
     if (error) { setMsg({ text: error.message, ok: false }); return; }
     setMsg({ text: 'Reward is live. People get a Ping, and it shows on the Rewards page.', ok: true });
     setF(BLANK); setSpotQ(''); setLink(''); setPlace(null); setSpotMode('existing');
     load();
+  }
+
+  const dateInput = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-CA') : '');
+  function startEdit(r: Reward) {
+    const hasPlace = r.target_lat != null && r.target_lng != null && !r.target_video;
+    setEditing(r); setMsg(null);
+    setF({
+      title: r.title, action: r.action, target_creator: r.target_creator ?? '', require_follow: r.require_follow ?? '', target_video: r.target_video ?? '',
+      target_achievement: r.target_achievement ?? 'certified-star', threshold: r.threshold, winners_max: r.winners_max, audience: r.audience,
+      prize: r.prize, claim_how: r.claim_how, ends_at: dateInput(r.ends_at),
+      claim_mode: r.claim_by ? 'date' : r.claim_days ? 'days' : 'none', claim_by: dateInput(r.claim_by ?? null), claim_days: r.claim_days ?? 7,
+    });
+    setSpotQ(''); setLink('');
+    setSpotMode(hasPlace ? 'link' : 'existing');
+    setPlace(hasPlace ? { name: r.target_name ?? '', address: r.target_address, lat: r.target_lat as number, lng: r.target_lng as number, url: r.target_url ?? '' } : null);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+  function stopEditing(clearMsg = true) {
+    setEditing(null); setF(BLANK); setSpotQ(''); setLink(''); setPlace(null); setSpotMode('existing');
+    if (clearMsg) setMsg(null);
   }
 
   async function setActive(r: Reward, active: boolean) {
@@ -170,28 +227,31 @@ export default function AdminRewards() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-black">New reward</h2>
-        <p className="mb-4 text-xs text-gray-500">The first people to do it win, in the order they qualify. Only what they do after the reward goes live counts (achievements count any time).</p>
+      <section ref={formRef} className="rounded-2xl bg-white p-5 shadow-sm scroll-mt-20">
+        <h2 className="text-lg font-black">{editing ? `Edit reward: ${editing.title}` : 'New reward'}</h2>
+        <p className="mb-4 text-xs text-gray-500">{editing
+          ? (lockedCore ? 'Someone has already won, so what to do, where and how many are locked. You can still change the title, prize, how to claim, winners, deadline and end date.'
+            : 'Change anything. If you change what people have to do, it starts counting from now.')
+          : 'The first people to do it win, in the order they qualify. Only what they do after the reward goes live counts (achievements count any time).'}</p>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <label className="sm:col-span-2"><span className={field}>Title</span>
             <input className={inputClass} value={f.title} maxLength={80} placeholder="Taco Tuesday challenge" onChange={(e) => set('title', e.target.value)} /></label>
 
           <label className="sm:col-span-2"><span className={field}>What do they have to do?</span>
-            <select className={inputClass} value={f.action} onChange={(e) => set('action', e.target.value as RewardAction)}>
+            <select className={inputClass} value={f.action} disabled={lockedCore} onChange={(e) => set('action', e.target.value as RewardAction)}>
               {REWARD_ACTIONS.map((a, i) => <option key={a.id} value={a.id}>{i + 1}. {a.label}</option>)}
             </select>
             <span className="mt-1 block text-xs text-gray-500">{def.hint}</span></label>
 
           {def.target === 'creator' && (
-            <label className="sm:col-span-2"><span className={field}>Which creator?</span>
-              <select className={inputClass} value={f.target_creator} onChange={(e) => set('target_creator', e.target.value)}>
+            <label className={`sm:col-span-2 ${lockCls}`}><span className={field}>Which creator?</span>
+              <select className={inputClass} disabled={lockedCore} value={f.target_creator} onChange={(e) => set('target_creator', e.target.value)}>
                 <option value="">Pick a creator…</option>
                 {creators.map((c) => <option key={c.id} value={c.id}>{c.display_name ? `${c.display_name} (@${c.tiktok_username})` : `@${c.tiktok_username}`}</option>)}
               </select></label>
           )}
           {def.target === 'spot' && (
-            <div className="sm:col-span-2"><span className={field}>Which spot?</span>
+            <div className={`sm:col-span-2 ${lockCls}`}><span className={field}>Which spot?</span>
               <div className="mb-2 inline-flex max-w-full flex-wrap rounded-2xl bg-cloud p-1 text-xs font-extrabold" role="tablist" aria-label="Spot source">
                 {([['existing', 'On POVGo'], ['link', 'New place (Google Maps link)']] as const).map(([k, l]) => (
                   <button key={k} type="button" role="tab" aria-selected={spotMode === k} onClick={() => setSpotMode(k)}
@@ -236,8 +296,8 @@ export default function AdminRewards() {
             </div>
           )}
           {def.target === 'achievement' && (
-            <label className="sm:col-span-2"><span className={field}>Which achievement?</span>
-              <select className={inputClass} value={f.target_achievement} onChange={(e) => set('target_achievement', e.target.value)}>
+            <label className={`sm:col-span-2 ${lockCls}`}><span className={field}>Which achievement?</span>
+              <select className={inputClass} disabled={lockedCore} value={f.target_achievement} onChange={(e) => set('target_achievement', e.target.value)}>
                 {ACH_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select></label>
           )}
@@ -251,10 +311,10 @@ export default function AdminRewards() {
 
           {def.counts && (
             <label><span className={field}>X (how many)</span>
-              <input type="number" min={1} max={1000} className={inputClass} value={f.threshold} onChange={(e) => set('threshold', Number(e.target.value))} /></label>
+              <input type="number" min={1} max={1000} className={inputClass} disabled={lockedCore} value={f.threshold} onChange={(e) => set('threshold', Number(e.target.value))} /></label>
           )}
           <label><span className={field}>Number of winners</span>
-            <input type="number" min={1} max={10000} className={inputClass} value={f.winners_max} onChange={(e) => set('winners_max', Number(e.target.value))} /></label>
+            <input type="number" min={editing ? Math.max(1, winners.filter((w) => w.reward_id === editing.id).length) : 1} max={10000} className={inputClass} value={f.winners_max} onChange={(e) => set('winners_max', Number(e.target.value))} /></label>
           <label><span className={field}>Who can win?</span>
             <select className={inputClass} value={def.creatorsOnly ? 'creators' : f.audience} disabled={def.creatorsOnly} onChange={(e) => set('audience', e.target.value as Reward['audience'])}>
               <option value="all">Everyone</option><option value="fans">Fans only</option><option value="creators">Creators only</option>
@@ -285,7 +345,8 @@ export default function AdminRewards() {
         </div>
         {preview && <p className="mt-4 rounded-2xl bg-frost px-4 py-3 text-sm font-bold text-ink">{preview}</p>}
         <div className="mt-4 flex items-center gap-3">
-          <button type="button" disabled={busy} onClick={create} className="btn-sun px-6 py-2.5 text-sm">{busy ? 'Saving…' : 'Go live'}</button>
+          <button type="button" disabled={busy} onClick={save} className="btn-sun px-6 py-2.5 text-sm">{busy ? 'Saving…' : editing ? 'Save changes' : 'Go live'}</button>
+          {editing && <button type="button" onClick={() => stopEditing()} className="rounded-full bg-gray-100 px-5 py-2.5 text-sm font-bold">Cancel</button>}
           {msg && <p className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</p>}
         </div>
       </section>
@@ -311,6 +372,7 @@ export default function AdminRewards() {
                   <p className="text-xs text-gray-500">{ws.length} of {r.winners_max} winners · started {new Date(r.starts_at).toLocaleDateString()}{r.ends_at ? ` · ends ${new Date(r.ends_at).toLocaleDateString()}` : ''}{r.claim_by ? ` · claim by ${new Date(r.claim_by).toLocaleDateString()}` : r.claim_days ? ` · claim within ${r.claim_days} day${r.claim_days === 1 ? '' : 's'}` : ''}</p>
                 </div>
                 <div className="flex gap-2">
+                  <button type="button" onClick={() => startEdit(r)} className="rounded-full bg-frost px-3 py-1.5 text-xs font-bold text-glacier">Edit</button>
                   {r.active
                     ? <button type="button" onClick={() => setActive(r, false)} className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold">End now</button>
                     : <button type="button" onClick={() => setActive(r, true)} className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold">Reopen</button>}
