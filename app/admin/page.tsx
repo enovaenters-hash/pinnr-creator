@@ -22,6 +22,8 @@ type Status = 'loading' | 'signedOut' | 'denied' | 'ready';
 export default function AdminPage() {
   const [status, setStatus] = useState<Status>('loading');
   const [tab, setTab] = useState<Tab>('featured');
+  // Which creator's videos All Locations shows (set by the Edit videos pill on Creators).
+  const [locCreator, setLocCreator] = useState('');
   const [videos, setVideos] = useState<PublicVideo[]>([]);
   const [creators, setCreators] = useState<Creator[]>([]);
   const [slots, setSlots] = useState<Record<number, string>>({});
@@ -137,13 +139,14 @@ export default function AdminPage() {
         {msg && <p className={`mb-4 text-sm ${msg.err ? 'text-red-600' : 'text-green-700'}`}>{msg.text}</p>}
 
         {tab === 'featured' && <FeaturedTab videos={videos} slots={slots} onSet={setSlot} />}
-        {tab === 'locations' && <LocationsTab videos={videos} creators={creators} onSave={saveVideo} />}
+        {tab === 'locations' && <LocationsTab videos={videos} creators={creators} onSave={saveVideo} creator={locCreator} setCreator={setLocCreator} />}
         {tab === 'referrals' && <AdminReferrals />}
         {tab === 'promo' && <AdminPromo />}
         {tab === 'businesses' && <AdminBusinesses videos={videos} />}
         {tab === 'creatormaps' && <AdminCreatorMaps />}
         {tab === 'rewards' && <AdminRewards />}
-        {tab === 'creators' && <CreatorsTab creators={creators} videos={videos} me={me} onDelete={deleteCreator} onHide={setCreatorHidden} />}
+        {tab === 'creators' && <CreatorsTab creators={creators} videos={videos} me={me} onDelete={deleteCreator} onHide={setCreatorHidden}
+          onEditVideos={(c) => { setLocCreator(c.id); setTab('locations'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       </div>
     </main>
     </>
@@ -210,10 +213,10 @@ function FeaturedTab({ videos, slots, onSet }: {
 
 // ─── All Locations ──────────────────────────────────────────────────────────────
 
-function LocationsTab({ videos, creators, onSave }: {
+function LocationsTab({ videos, creators, onSave, creator, setCreator }: {
   videos: PublicVideo[]; creators: Creator[]; onSave: (id: string, body: Partial<Video>) => Promise<boolean>;
+  creator: string; setCreator: (id: string) => void;
 }) {
-  const [creator, setCreator] = useState('');
   const [state, setState] = useState<'all' | 'mapped' | 'needs' | 'hidden'>('all');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -273,9 +276,9 @@ function LocationsTab({ videos, creators, onSave }: {
 
 // ─── Creators ───────────────────────────────────────────────────────────────────
 
-function CreatorsTab({ creators, videos, me, onDelete, onHide }: {
+function CreatorsTab({ creators, videos, me, onDelete, onHide, onEditVideos }: {
   creators: Creator[]; videos: PublicVideo[]; me: string | null; onDelete: (c: Creator) => Promise<boolean>;
-  onHide: (c: Creator, hidden: boolean) => Promise<void>;
+  onHide: (c: Creator, hidden: boolean) => Promise<void>; onEditVideos: (c: Creator) => void;
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -305,7 +308,8 @@ function CreatorsTab({ creators, videos, me, onDelete, onHide }: {
               {c.last_synced_at ? ` · synced ${new Date(c.last_synced_at).toLocaleDateString()}` : ' · never synced'}
             </p>
           </div>
-          <div className="flex gap-2 text-xs">
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button onClick={() => onEditVideos(c)} className="px-3 py-1.5 rounded-full border border-blue-300 text-blue-700 font-semibold hover:bg-blue-50">Edit videos</button>
             <Link href={`/c/${c.tiktok_username}`} className="px-3 py-1.5 rounded-full border border-gray-200 hover:border-gray-400">Page</Link>
             <a href={`https://www.tiktok.com/@${c.tiktok_username}`} target="_blank" rel="noopener" className="px-3 py-1.5 rounded-full border border-gray-200 hover:border-gray-400">TikTok ↗</a>
             {c.id !== me && (
