@@ -12,6 +12,7 @@ import {
 import BottomNav from '@/components/BottomNav';
 import SiteNav from '@/components/SiteNav';
 import CreatorDashboard from '@/components/CreatorDashboard';
+import VisitedPlaces from '@/components/VisitedPlaces';
 import { NotConfigured } from '@/components/AuthCard';
 import { isGuestFlag, setGuestFlag } from '@/lib/guest';
 
@@ -20,11 +21,11 @@ const FanMap = dynamic(() => import('@/components/FanMap'), { ssr: false });
 /** Three main parts: Explore (the public home page, unchanged), Following and My Spots. */
 type View = 'following' | 'myspots';
 /** Inside Following: newest from your creators, and your saved videos. The map sits under both. */
-type FTab = 'latest' | 'saved';
+type FTab = 'latest' | 'saved' | 'visited';
 type Sort = 'new' | 'near' | 'creator' | 'az';
 
 const FTABS: { key: FTab; label: string }[] = [
-  { key: 'latest', label: 'Latest' }, { key: 'saved', label: 'Saved' },
+  { key: 'latest', label: 'Latest' }, { key: 'saved', label: 'Saved' }, { key: 'visited', label: 'Visited' },
 ];
 const SORTS: { key: Sort; label: string }[] = [
   { key: 'new', label: 'Newest saved' }, { key: 'near', label: 'Closest' },
@@ -115,6 +116,7 @@ export default function FanPage() {
     else if (wanted === 'videos') setFtab('saved');
     else if (wanted === 'map' || wanted === 'lists' || q.get('list') || wantedTab === 'map') setJumpToMap(true);
     else if (wantedTab === 'saved') setFtab('saved');
+    else if (wantedTab === 'visited') setFtab('visited');
     const supabase = getSupabase();
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -419,6 +421,8 @@ export default function FanPage() {
               )}
             </section>
           )}
+
+          {view === 'following' && ftab === 'visited' && uid !== undefined && <VisitedPlaces uid={uid} />}
 
           {view === 'following' && ftab === 'saved' && (
             <section>
