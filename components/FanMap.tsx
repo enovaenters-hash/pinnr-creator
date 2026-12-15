@@ -101,7 +101,10 @@ function groupPlaces(rows: Row[]): { places: Place[]; creators: CreatorInfo[] } 
  * only `initialCreator`'s spots are shown, and other parts of the page can open a spot by firing
  * `window.dispatchEvent(new CustomEvent('povgo:focus', { detail: { id: <video id>, play: true } }))`.
  */
-export default function FanMap({ initialCreator = null, embedded = false, home = false, view = null, mine = false, search = false, withList = false, children }: {
+/** Where every map starts (Phoenix valley, zoom 10), no matter which creator's pins it shows. */
+const START_VIEW: { center: [number, number]; zoom: number } = { center: [33.4484, -112.074], zoom: 10 };
+
+export default function FanMap({ initialCreator = null, embedded = false, home = false, view = START_VIEW, mine = false, search = false, withList = false, children }: {
   initialCreator?: string | null; embedded?: boolean;
   /** Explore page: the home map plus the search box, category chips and scrolling place list under it. `children` sit beside the map (New POVs). */
   withList?: boolean; children?: React.ReactNode;
@@ -114,7 +117,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
   mine?: boolean;
   /** Home-page map: just the map and its video panel (no bar, search or list) unless `withList`, same pins and behaviour as /map. */
   home?: boolean;
-  /** Fixed starting view (e.g. Phoenix) instead of fitting every pin. */
+  /** Starting view. Every map opens on the Phoenix valley whichever creator it shows; pass null to fit the pins instead. */
   view?: { center: [number, number]; zoom: number } | null;
 }) {
   const listy = search || withList; // the search tab and Explore both show the 15-at-a-time place list
