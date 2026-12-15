@@ -563,9 +563,9 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         if (!pageMode) $('pubList').querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest' });
         pubVidP = p;
         sheetSpot = null;
-        // Phone, and several videos at this spot: browse them in the sheet first. One video (or a deep link to a
-        // specific video) goes straight to the player, like before.
-        if (isPhone() && !dbId && spotVidCount(p) > 1) {
+        // Phone: every pin shows its info sheet first (name, category, creator, videos); a tap on a cover plays it.
+        // A deep link to a specific video still goes straight to the player.
+        if (isPhone() && !dbId && spotVidCount(p) > 0) {
           $('pubRight').classList.remove('show');
           openSheet(p);
           if (pageMode && fromList) document.querySelector('#pub .pubmain')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -654,7 +654,11 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
         const shown = sheetVids();
         const watched = curVid && vids.some((x) => x.v.dbId === curVid!.dbId) ? curVid.dbId : '';
         const newest = vids[0] ? shDate(vids[0].v) : '';
-        const sub = multi ? `${vids.length} videos · ${handles.length} creators · newest ${newest}` : `${vids.length} videos · @${esc(handles[0])} · newest ${newest}`;
+        const vw = `${vids.length} video${vids.length === 1 ? '' : 's'}`;
+        const sub = multi ? `${vw} · ${handles.length} creators · newest ${newest}` : `${vw} · @${esc(handles[0])} · ${vids.length === 1 ? 'posted' : 'newest'} ${newest}`;
+        // Category of this spot (every distinct one when creators filed it differently), as coloured chips.
+        const cats = [...new Set(sheetSpot.places.map((q) => q.cuisine || 'other'))];
+        const catChips = `<span class="shcats">${cats.map((c) => `<span class="shcat"><i style="background:${cColor(c)}"></i>${esc(cLabel(c))}</span>`).join('')}</span>`;
         // A cover. In the strip it is its own button; in a list row (already a button) it is only a picture.
         const thumb = (x: SpotVid, inRow = false) => {
           const img = x.v.cover ? `<img src="${esc(x.v.cover)}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">` : '';
@@ -673,7 +677,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
             <span class="go" aria-hidden="true">▶</span></button>`).join('');
         el.className = `pubsheet show${sheetFull ? ' full' : ''}${multi ? ' multi' : ''}`;
         el.innerHTML = `<div class="shhandle"><span></span></div>
-          <div class="shhead"><div class="shtitle"><b>${esc(lead.name)}</b><span class="shsub">${sub}</span></div>
+          <div class="shhead"><div class="shtitle"><b>${esc(lead.name)}</b>${catChips}<span class="shsub">${sub}</span></div>
             <button type="button" class="shexp" data-sh="toggle" aria-label="${sheetFull ? 'Show less' : 'Show all videos'}">${sheetFull ? '▼' : '▲'}</button>
             <button type="button" class="shx" data-sh="close" aria-label="Close">✕</button></div>
           ${tabs}

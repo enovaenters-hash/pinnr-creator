@@ -400,8 +400,8 @@ export const FAN_CSS = `
   /* ───── Phone: spot sheet (peek / full) for a spot with several videos ───── */
   .pubsheet{display:none}
   @media(max-width:760px){
-    .pubsheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:1300;height:calc(166px + env(safe-area-inset-bottom,0px));background:#0b2233;color:#fff;border-radius:20px 20px 0 0;box-shadow:0 -8px 26px rgba(0,0,0,.38);transform:translateY(110%);pointer-events:none;transition:transform .3s ease,height .3s ease;overscroll-behavior:contain;font-family:var(--font-nunito),system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
-    .pubsheet.multi{height:calc(216px + env(safe-area-inset-bottom,0px))}
+    .pubsheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:1300;height:calc(194px + env(safe-area-inset-bottom,0px));background:#0b2233;color:#fff;border-radius:20px 20px 0 0;box-shadow:0 -8px 26px rgba(0,0,0,.38);transform:translateY(110%);pointer-events:none;transition:transform .3s ease,height .3s ease;overscroll-behavior:contain;font-family:var(--font-nunito),system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+    .pubsheet.multi{height:calc(244px + env(safe-area-inset-bottom,0px))}
     .pubsheet.show{transform:none;pointer-events:auto}
     .pubsheet.full{height:calc(100dvh - 60px)}
     html:has(.pubsheet.full.show),body:has(.pubsheet.full.show){overflow:hidden;overscroll-behavior:none}
@@ -410,6 +410,9 @@ export const FAN_CSS = `
     .shhead{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 12px 8px 16px;touch-action:none}
     .shtitle{flex:1;min-width:0}
     .shtitle b{display:block;font-family:var(--font-fredoka),var(--font-nunito),system-ui,sans-serif;font-size:17px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .shcats{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+    .shcat{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border-radius:999px;background:rgba(255,255,255,.12);font-size:11px;font-weight:800;color:#fff;line-height:1.5}
+    .shcat i{width:8px;height:8px;border-radius:50%;display:inline-block}
     .shsub{display:block;font-size:11px;font-weight:700;color:#9fb9c9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .shexp,.shx{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:0;background:#12344a;color:#bfe6f7;font-size:13px;font-weight:800;cursor:pointer;display:grid;place-items:center;padding:0}
     .shexp:focus-visible,.shx:focus-visible,.shtab:focus-visible,.shth:focus-visible,.shrow:focus-visible{outline:3px solid #2FA9E0;outline-offset:-3px}
