@@ -20,7 +20,7 @@ type Vid = {
 type Row = { created_at: string; reaction?: string | null; videos: Vid | null };
 type Place = {
   key: string; name: string; address: string; lat: number; lng: number; cover: string | null; category: string | null;
-  last: string; handles: string[]; videos: number; reaction: string | null; tiktok: string;
+  last: string; handles: string[]; videos: number; videoIds: string[]; reaction: string | null; tiktok: string;
 };
 
 const REACTIONS: Record<string, string> = { worth: 'Worth it', loved: 'Loved it', good: 'Good', meh: 'Meh' };
@@ -39,11 +39,12 @@ function groupVisits(rows: Row[]): Place[] {
     if (!p) {
       p = by[addrKey] = {
         key: addrKey, name: v.place_name || v.address || 'Spot', address: v.address ?? '', lat: v.lat, lng: v.lng,
-        cover: v.cover_url, category: v.category, last: r.created_at, handles: [], videos: 0, reaction: null,
+        cover: v.cover_url, category: v.category, last: r.created_at, handles: [], videos: 0, videoIds: [], reaction: null,
         tiktok: handle ? `https://www.tiktok.com/@${encodeURIComponent(handle)}/video/${encodeURIComponent(v.tiktok_id)}` : '',
       };
     }
     p.videos++;
+    p.videoIds.push(v.id);
     if (handle && !p.handles.includes(handle)) p.handles.push(handle);
     if (r.created_at > p.last) p.last = r.created_at;
     if (!p.cover && v.cover_url) p.cover = v.cover_url;
@@ -56,6 +57,9 @@ function groupVisits(rows: Row[]): Place[] {
 export default function VisitedPlaces({ uid }: { uid: string | null }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null); // place waiting for "Yes, remove"
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!uid) { setRows([]); return; }
@@ -78,6 +82,18 @@ export default function VisitedPlaces({ uid }: { uid: string | null }) {
     subtitle: `Checked in ${dateOf(p.last)}${p.handles.length ? ` · ${p.handles.map((h) => `@${h}`).join(', ')}` : ''}`,
   })), [places]);
 
+  /** Un-check-in: drop every check-in this person has at the place (your own rows only). */
+  async function remove(p: Place) {
+    if (!uid) return;
+    setBusy(p.key); setErr('');
+    const { error } = await getSupabase().from('visits').delete().eq('user_id', uid).in('video_id', p.videoIds);
+    setBusy(null);
+    if (error) { setErr('Couldn’t remove that check-in. Try again.'); return; }
+    const gone = new Set(p.videoIds);
+    setRows((rs) => (rs ?? []).filter((r) => !(r.videos && gone.has(r.videos.id))));
+    setAsking(null);
+  }
+
   if (rows === null) return <p className="text-sm font-bold text-gray-500">Loading your places…</p>;
 
   return (
@@ -94,6 +110,8 @@ export default function VisitedPlaces({ uid }: { uid: string | null }) {
           {uid ? <>No check-ins yet. When you’re at a spot, tap <Link href="/checkin" className="font-extrabold text-glacier underline">Check in</Link> and it will show up here.</> : 'Log in to keep track of the places you’ve checked in at.'}
         </p>
       ) : (
+        <>
+        {err && <p role="alert" className="text-sm font-bold text-red-600 mb-2">{err}</p>}
         <ul className="grid gap-3">
           {places.map((p) => (
             <li key={p.key} className="flex gap-3 items-center rounded-2xl bg-white border border-gray-200 p-2.5">
@@ -110,11 +128,25 @@ export default function VisitedPlaces({ uid }: { uid: string | null }) {
                   {p.reaction && REACTIONS[p.reaction] ? ` · ${REACTIONS[p.reaction]}` : ''}
                 </span>
               </span>
-              <a href={`https://www.google.com/maps/search/${encodeURIComponent(p.address || `${p.lat},${p.lng}`)}`} target="_blank" rel="noopener"
-                className="shrink-0 px-3 py-1.5 rounded-full bg-sun text-ink text-xs font-extrabold">Directions</a>
+              <span className="shrink-0 grid gap-1.5 justify-items-stretch text-center">
+                <a href={`https://www.google.com/maps/search/${encodeURIComponent(p.address || `${p.lat},${p.lng}`)}`} target="_blank" rel="noopener"
+                  className="px-3 py-1.5 rounded-full bg-sun text-ink text-xs font-extrabold">Directions</a>
+                {asking === p.key ? (
+                  <span className="flex gap-1">
+                    <button type="button" disabled={busy === p.key} onClick={() => remove(p)}
+                      className="flex-1 px-2.5 py-1.5 rounded-full bg-red-600 text-white text-xs font-extrabold disabled:opacity-60">{busy === p.key ? '…' : 'Yes'}</button>
+                    <button type="button" onClick={() => setAsking(null)}
+                      className="flex-1 px-2.5 py-1.5 rounded-full border border-gray-300 text-ink text-xs font-extrabold">No</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => { setAsking(p.key); setErr(''); }}
+                    className="px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 text-xs font-extrabold">Un-check in</button>
+                )}
+              </span>
             </li>
           ))}
         </ul>
+        </>
       )}
     </section>
   );
