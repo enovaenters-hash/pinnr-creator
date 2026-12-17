@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ConnectTokens, PlatformProvider } from './platforms/types';
 
@@ -8,22 +8,25 @@ const secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 const b64 = (s: string) => Buffer.from(s).toString('base64url');
 const sign = (payload: string) => createHmac('sha256', secret()).update(payload).digest('base64url');
 
-/** A signed, 10-minute "state" that ties the round-trip through the platform back to this creator. */
-export function makeState(creatorId: string, platform: string): string {
-  const payload = b64(JSON.stringify({ u: creatorId, p: platform, e: Date.now() + 10 * 60_000, n: randomBytes(8).toString('hex') }));
+/**
+ * A signed, 10-minute "state" that ties the round-trip through the platform back to this creator AND to the browser
+ * that started it (its nonce must match a cookie), so nobody can be tricked into connecting to someone else's account.
+ */
+export function makeState(creatorId: string, platform: string, nonce: string): string {
+  const payload = b64(JSON.stringify({ u: creatorId, p: platform, e: Date.now() + 10 * 60_000, n: nonce }));
   return `${payload}.${sign(payload)}`;
 }
 
-export function readState(state: string | null, platform: string): string | null {
-  if (!state || !secret()) return null;
+export function readState(state: string | null, platform: string, nonce: string | undefined): string | null {
+  if (!state || !nonce || !secret()) return null;
   const [payload, sig] = state.split('.');
   if (!payload || !sig) return null;
   const want = Buffer.from(sign(payload));
   const got = Buffer.from(sig);
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
-    const { u, p, e } = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return p === platform && typeof u === 'string' && typeof e === 'number' && e > Date.now() ? u : null;
+    const { u, p, e, n } = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return p === platform && n === nonce && typeof u === 'string' && typeof e === 'number' && e > Date.now() ? u : null;
   } catch { return null; }
 }
 

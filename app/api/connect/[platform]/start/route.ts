@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/supabase';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getProvider } from '@/lib/platforms';
+import { NONCE_COOKIE, cookieOptions, newNonce } from '@/lib/socialLogin';
 import { canConnect, connectEnabled, makeState } from '@/lib/connect';
 
 /** Step 1: give the browser the platform's "approve POVGo" address for this creator. */
@@ -21,5 +22,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pla
   const { data: creator } = await auth.supabase.from('creators').select('id').eq('id', auth.user.id).maybeSingle();
   if (!creator) return NextResponse.json({ error: 'Set up your creator profile first.' }, { status: 400 });
 
-  return NextResponse.json({ url: provider.oauth.authorizeUrl(request, makeState(auth.user.id, provider.id)) });
+  const nonce = newNonce();
+  const res = NextResponse.json({ url: provider.oauth.authorizeUrl(request, makeState(auth.user.id, provider.id, nonce)) });
+  res.cookies.set(NONCE_COOKIE, nonce, cookieOptions(600));
+  return res;
 }

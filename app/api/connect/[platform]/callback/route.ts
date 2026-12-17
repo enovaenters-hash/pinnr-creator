@@ -1,24 +1,31 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getProvider } from '@/lib/platforms';
 import { connectEnabled, readState } from '@/lib/connect';
+import {
+  NONCE_COOKIE, PENDING_COOKIE, findLoginUser, isLoginState, linkLogin, pendingCookie, readLoginState,
+  saveConnectionIfCreator, sealPending, signInToken,
+} from '@/lib/socialLogin';
+import type { PlatformProvider } from '@/lib/platforms/types';
 
 /**
  * Step 2: the platform sends the creator back here with a one-time code. We trade it for tokens,
  * learn who they are, and — because they logged in on the platform itself — mark the handle verified.
+ * "Log in with TikTok" comes back to this same address; its state is marked as a login and handled by login().
  */
-export async function GET(request: Request, { params }: { params: Promise<{ platform: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
   const { platform } = await params;
   const url = new URL(request.url);
   const back = (q: Record<string, string>) =>
     NextResponse.redirect(new URL(`/dashboard?${new URLSearchParams(q)}`, url.origin));
 
   const provider = getProvider(platform);
+  if (isLoginState(url.searchParams.get('state'))) return login(request, url, provider);
   const admin = getSupabaseAdmin();
   if (!provider?.oauth || !admin || !connectEnabled(provider)) return back({ connect_error: 'Not switched on yet.' });
 
   if (url.searchParams.get('error')) return back({ connect_error: 'You cancelled, or the platform said no.' });
-  const creatorId = readState(url.searchParams.get('state'), provider.id);
+  const creatorId = readState(url.searchParams.get('state'), provider.id, request.cookies.get(NONCE_COOKIE)?.value);
   const code = url.searchParams.get('code');
   if (!creatorId || !code) return back({ connect_error: 'That link expired. Please try again.' });
 
@@ -61,8 +68,43 @@ export async function GET(request: Request, { params }: { params: Promise<{ plat
     }
 
     await admin.from('creator_verified').upsert({ creator_id: creatorId, platform: provider.id }, { onConflict: 'creator_id,platform' });
+    await linkLogin(admin, creatorId, provider.id, profile); // from now on they can also log in with it
     return back({ connected: provider.id });
   } catch (e) {
     return back({ connect_error: (e as Error).message || 'Something went wrong. Please try again.' });
+  }
+}
+
+/** The end of "Log in with TikTok": sign in a TikTok account we know, or hold a new one while they finish on /login/tiktok. */
+async function login(request: NextRequest, url: URL, provider: PlatformProvider | null | undefined) {
+  const go = (path: string) => {
+    const res = NextResponse.redirect(new URL(path, url.origin));
+    res.headers.set('Cache-Control', 'no-store');
+    res.cookies.set(NONCE_COOKIE, '', { path: '/api', maxAge: 0 });
+    return res;
+  };
+  const admin = getSupabaseAdmin();
+  if (!provider?.oauth || !admin || !connectEnabled(provider)) return go('/login/tiktok?problem=off');
+  if (url.searchParams.get('error')) return go('/login/tiktok?problem=cancelled');
+  const state = readLoginState(url.searchParams.get('state'), provider.id, request.cookies.get(NONCE_COOKIE)?.value);
+  const code = url.searchParams.get('code');
+  if (!state || !code) return go('/login/tiktok?problem=expired');
+
+  try {
+    const profile = await provider.oauth.exchangeCode(code, request);
+    const userId = await findLoginUser(admin, provider.id, profile.externalId);
+    const token = userId ? await signInToken(admin, userId) : null;
+    if (userId && token) {
+      await linkLogin(admin, userId, provider.id, profile);
+      await saveConnectionIfCreator(admin, userId, provider, profile);
+      // After the # so it never reaches a server log or another site.
+      return go(`/login/tiktok#${new URLSearchParams({ t: token, ...(state.next ? { next: state.next } : {}) })}`);
+    }
+    const res = go('/login/tiktok');
+    res.cookies.set(PENDING_COOKIE, sealPending({ profile, next: state.next, creator: state.creator }), pendingCookie());
+    return res;
+  } catch (e) {
+    console.error('TikTok login failed:', (e as Error).message);
+    return go('/login/tiktok?problem=failed');
   }
 }

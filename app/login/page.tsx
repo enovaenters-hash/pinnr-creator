@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, inputClass, primaryBtn } from '@/components/AuthCard';
+import TikTokLoginButton from '@/components/TikTokLoginButton';
 import EmailCode from '@/components/EmailCode';
 import NewPassword from '@/components/NewPassword';
 import { setGuestFlag } from '@/lib/guest';
@@ -74,6 +75,8 @@ export default function LoginPage() {
       ) : needCode ? (
         <EmailCode email={email} onBack={() => setNeedCode(false)} onVerified={done} />
       ) : (
+      <>
+      <TikTokLoginButton />
       <form onSubmit={onSubmit} className="space-y-3">
         <label className="block">
           <span className="text-xs font-medium text-gray-600">Email</span>
@@ -93,6 +96,7 @@ export default function LoginPage() {
         <Link href="/signup" className="btn-ghost w-full py-3 text-sm text-center block">Join POVGo</Link>
         <button type="button" onClick={() => { setGuestFlag(true); router.replace('/fan'); }} className="block mx-auto text-sm font-bold text-glacier hover:underline">Continue as guest</button>
       </form>
+      </>
       )}
     </AuthCard>
   );

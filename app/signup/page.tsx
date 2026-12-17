@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
+import TikTokLoginButton from '@/components/TikTokLoginButton';
 import EmailCode from '@/components/EmailCode';
 import { cleanRef, rememberRef, savedRef } from '@/lib/referral';
 
@@ -86,6 +87,8 @@ export default function SignupPage() {
         <EmailCode email={email} onBack={() => setCheckEmail(false)}
           onVerified={() => router.replace(creator ? '/fan?view=myspots' : '/fan')} />
       ) : (
+        <>
+        <TikTokLoginButton creator={creator} label="Sign up with TikTok" />
         <form onSubmit={onSubmit} className="space-y-3">
           <label className="block">
             <span className="text-xs font-medium text-gray-600">Your name</span>
@@ -128,6 +131,7 @@ export default function SignupPage() {
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button className={primaryBtn} disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
         </form>
+        </>
       )}
     </AuthCard>
   );

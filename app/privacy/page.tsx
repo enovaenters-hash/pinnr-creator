@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Privacy Policy · POVGo' };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 16, 2026">
+    <LegalPage title="Privacy Policy" updated="December 17, 2026">
       <p>POVGo shows the places creators talk about in their videos on one map. This page explains what we collect, why, and the choices you have.</p>
 
       <h2>What we collect</h2>
@@ -16,6 +16,9 @@ export default function PrivacyPage() {
         <li><strong>Fan activity:</strong> who you follow, videos you save, your lists, and your “My Map”.</li>
         <li><strong>Location:</strong> only if you tap “Use my location”, and only in your browser to sort by distance. We don’t store it.</li>
       </ul>
+
+      <h2>If you log in with TikTok</h2>
+      <p>TikTok shares your account ID, username, display name and profile picture with us. We keep your account ID and username so we can sign you in next time. We ask for your email separately, because TikTok doesn’t share it. If you sign up as a creator we also ask TikTok for your public videos, as described below.</p>
 
       <h2>If you connect a social account</h2>
       <p>Creators can connect their TikTok account (and other platforms in future) to prove the handle is theirs. When you do, the platform shares with us your account ID, username, display name, profile picture and your public videos. We store the access tokens the platform gives us on our servers, where the website cannot read them, and use them only to confirm your handle and sync your public videos. We never post for you or see your private messages. You can disconnect at any time from your dashboard, which deletes our copy of the tokens, or remove POVGo from the app’s settings on the platform.</p>

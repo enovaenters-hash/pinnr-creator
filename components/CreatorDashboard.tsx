@@ -7,6 +7,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { categoryColor, CONTENT_TYPES, creatorTypes, type Creator, type Video } from '@/lib/types';
 import { api } from '@/lib/api';
 import VideoEditForm from '@/components/VideoEditForm';
+import VideoPopup from '@/components/VideoPopup';
 import ConnectedAccounts from '@/components/ConnectedAccounts';
 import ReferralPanel from '@/components/ReferralPanel';
 import CreatorLinks from '@/components/CreatorLinks';
@@ -38,6 +39,9 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   const [status, setStatus] = useState<{ text: string; tone: 'info' | 'ok' | 'err' } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The video playing in the popup. */
+  const [watchingId, setWatchingId] = useState<string | null>(null);
+  const closePopup = useCallback(() => setWatchingId(null), []);
   const [groups, setGroups] = useState<Group[]>([]);
   /** False when the creator_groups table isn't set up yet (supabase/creator-groups.sql not run). */
   const [groupsReady, setGroupsReady] = useState(true);
@@ -369,11 +373,15 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
 
           <ul className="space-y-3">
             {shown.map((v) => (
-              <li key={v.id} className="card p-3">
+              <li key={v.id} id={`video-${v.id}`} className="card p-3">
                 <div className="flex gap-3">
-                  {v.cover_url
-                    ? <img src={v.cover_url} referrerPolicy="no-referrer" alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} className="w-16 h-24 object-cover rounded-md bg-gray-100 shrink-0" />
-                    : <div className="w-16 h-24 rounded-md bg-gray-100 shrink-0" />}
+                  <button type="button" onClick={() => setWatchingId(v.id)} aria-label={`Play ${v.place_name || 'this video'}`}
+                    className="group relative h-24 w-16 shrink-0 overflow-hidden rounded-md bg-gray-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ice">
+                    {v.cover_url && <img src={v.cover_url} referrerPolicy="no-referrer" alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} className="h-full w-full object-cover" />}
+                    <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-ink/70 pl-0.5 text-xs text-white transition-transform group-hover:scale-110">▶</span>
+                    </span>
+                  </button>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -423,6 +431,13 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
               </li>
             ))}
           </ul>
+          {watchingId && shown.some((x) => x.id === watchingId) && (
+            <VideoPopup videos={shown} id={watchingId} onChange={setWatchingId} onClose={closePopup}
+              onEdit={(vid) => {
+                setWatchingId(null); setEditingId(vid);
+                requestAnimationFrame(() => document.getElementById(`video-${vid}`)?.scrollIntoView({ block: 'center' }));
+              }} />
+          )}
         </section>
       </div>
     </Shell>

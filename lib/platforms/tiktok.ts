@@ -142,7 +142,8 @@ export async function fetchLatestVideos(username: string, count = 20): Promise<R
 
 const OPEN = 'https://open.tiktokapis.com';
 // user.info.profile is what returns the @username, which is how we verify the handle.
-const SCOPES = 'user.info.basic,user.info.profile,video.list';
+const IDENTITY_SCOPES = 'user.info.basic,user.info.profile';
+const SCOPES = `${IDENTITY_SCOPES},video.list`;
 
 const redirectUri = (request: Request) =>
   process.env.TIKTOK_REDIRECT_URI || `${new URL(request.url).origin}/api/connect/tiktok/callback`;
@@ -176,10 +177,10 @@ async function tokenCall(body: Record<string, string>): Promise<ConnectTokens & 
 const oauth: OAuthSupport = {
   configured: () => Boolean(process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET),
 
-  authorizeUrl(request, state) {
+  authorizeUrl(request, state, identityOnly = false) {
     const p = new URLSearchParams({
       client_key: process.env.TIKTOK_CLIENT_KEY!,
-      scope: SCOPES,
+      scope: identityOnly ? IDENTITY_SCOPES : SCOPES,
       response_type: 'code',
       redirect_uri: redirectUri(request),
       state,

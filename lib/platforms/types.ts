@@ -49,7 +49,8 @@ export interface ConnectedProfile {
 export interface OAuthSupport {
   /** False until the app's keys are set, which keeps every connect button switched off. */
   configured(): boolean;
-  authorizeUrl(request: Request, state: string): string;
+  /** `identityOnly` asks just who they are (for logging in), not for their videos. */
+  authorizeUrl(request: Request, state: string, identityOnly?: boolean): string;
   exchangeCode(code: string, request: Request): Promise<ConnectedProfile>;
   refresh(refreshToken: string): Promise<ConnectTokens>;
   /** The creator's own latest posts through the official API. */
