@@ -4,10 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getProvider } from '@/lib/platforms';
 import { PENDING_COOKIE, linkLogin, openPending, saveConnectionIfCreator } from '@/lib/socialLogin';
 
-/**
- * Link the waiting TikTok account to the person who is now signed in (they just confirmed a new email, or signed in to
- * the account they already had).  POST { creator?: boolean }: true also opens a creator profile for the verified handle.
- */
+/** Link the waiting TikTok account to the POVGo account the person just signed in to. */
 export async function POST(request: NextRequest) {
   const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
   const auth = await getRequestUser(request);
@@ -23,21 +20,9 @@ export async function POST(request: NextRequest) {
     return fail('That TikTok account already logs in to a different POVGo account.', 409);
   }
 
-  const body = (await request.json().catch(() => ({}))) as { creator?: boolean };
-  let creatorTaken = false;
-  if (body.creator && profile.handle) {
-    const { data: mine } = await admin.from('creators').select('id').eq('id', auth.user.id).maybeSingle();
-    if (!mine) {
-      const { error } = await admin.from('creators').insert({
-        id: auth.user.id, tiktok_username: profile.handle,
-        display_name: profile.displayName || profile.handle, avatar_url: profile.avatarUrl,
-      });
-      creatorTaken = Boolean(error);
-    }
-  }
   const connected = await saveConnectionIfCreator(admin, auth.user.id, provider, profile);
 
-  const res = NextResponse.json({ ok: true, connected, creatorTaken, next: pending.next }, { headers: { 'Cache-Control': 'no-store' } });
+  const res = NextResponse.json({ ok: true, connected, next: pending.next }, { headers: { 'Cache-Control': 'no-store' } });
   res.cookies.set(PENDING_COOKIE, '', { path: '/api', maxAge: 0 });
   return res;
 }

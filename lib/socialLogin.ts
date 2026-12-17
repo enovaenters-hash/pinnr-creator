@@ -7,7 +7,7 @@ import type { ConnectedProfile, PlatformProvider } from './platforms/types';
  *
  * The round trip: /api/auth/tiktok/start sets a cookie and sends the browser to TikTok; TikTok returns to the
  * same callback as "Connect TikTok". A TikTok account we know signs straight in. One we don't know is kept for
- * 30 minutes in an encrypted, httpOnly cookie while the person gives an email or signs in to the account they have.
+ * 30 minutes in an encrypted, httpOnly cookie while the person confirms a new account or signs in to the one they have.
  */
 
 export const NONCE_COOKIE = 'pg_oauth';
@@ -118,6 +118,17 @@ export async function saveConnectionIfCreator(
   await admin.from('creator_verified').upsert({ creator_id: userId, platform: provider.id }, { onConflict: 'creator_id,platform' });
   if (p.avatarUrl) await admin.from('creators').update({ avatar_url: p.avatarUrl }).eq('id', userId);
   return true;
+}
+
+/** Open a creator profile for the handle TikTok vouched for. False when another account already has that handle. */
+export async function addCreatorProfile(admin: SupabaseClient, userId: string, p: ConnectedProfile): Promise<boolean> {
+  if (!p.handle) return false;
+  const { data: mine } = await admin.from('creators').select('id').eq('id', userId).maybeSingle();
+  if (mine) return true;
+  const { error } = await admin.from('creators').insert({
+    id: userId, tiktok_username: p.handle, display_name: p.displayName || p.handle, avatar_url: p.avatarUrl,
+  });
+  return !error;
 }
 
 /** A single-use token the browser swaps for a session. Nothing is emailed. */

@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
-import EmailCode from '@/components/EmailCode';
 import { cleanRef, savedRef } from '@/lib/referral';
 
 interface Pending { handle: string | null; displayName: string | null; avatarUrl: string | null; taken: boolean; creator: boolean; next: string | null }
@@ -19,20 +18,14 @@ const PROBLEMS: Record<string, string> = {
 };
 const safe = (n: string | null | undefined) => (n && /^\/(?![/\\])/.test(n) ? n : '/fan');
 
-/** A password nobody needs to know: they log in with TikTok, and "Forgot password?" sets a real one any time. */
-function randomPassword() {
-  const b = crypto.getRandomValues(new Uint8Array(24));
-  return `${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}aA1!`;
-}
-
 /**
  * Where "Log in with TikTok" lands. A TikTok account we know is signed in straight away (single-use token after the #).
- * A new one adds an email and referral code, or signs in once to the POVGo account they already have to link it.
+ * A new one confirms with a referral code (no email or password), or signs in once to the POVGo account they have to link it.
  */
 export default function TikTokLoginPage() {
   const router = useRouter();
   const started = useRef(false);
-  const [view, setView] = useState<'loading' | 'problem' | 'new' | 'existing' | 'code'>('loading');
+  const [view, setView] = useState<'loading' | 'problem' | 'new' | 'existing'>('loading');
   const [me, setMe] = useState<Pending | null>(null);
   const [problem, setProblem] = useState('');
   const [email, setEmail] = useState('');
@@ -68,51 +61,48 @@ export default function TikTokLoginPage() {
     })().catch(() => stop(PROBLEMS.failed));
   }, [router]);
 
-  /** Signed in now: link TikTok to this account, then go in. */
-  async function finish(asCreator: boolean) {
-    setBusy(true); setError('');
-    try {
-      const r = await api('/api/auth/tiktok/finish', { method: 'POST', body: JSON.stringify({ creator: asCreator }) });
-      router.replace(r.next ? safe(r.next) : asCreator && !r.creatorTaken ? '/fan?view=myspots' : '/fan');
-    } catch (e) {
-      setProblem((e as Error).message); setView('problem'); setBusy(false);
-    }
-  }
-
+  /** New here: make the account (TikTok proves who they are, so no email or password) and sign in. */
   async function join(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     const code = cleanRef(referral);
-    if (code.length < 3) { setCodeSaved(false); setError('Enter the referral code from the creator who invited you.'); return; }
+    if (code.length < 3) { setCodeSaved(false); setError('Enter the code from the creator who invited you.'); return; }
     setBusy(true);
-    const sb = getSupabase();
-    const { data: ok, error: codeErr } = await sb.rpc('check_referral_code', { p_code: code });
-    if (!codeErr && ok === false) { setBusy(false); setCodeSaved(false); setError('That referral code isn’t valid. Check it with the person who invited you.'); return; }
-    const name = (me?.displayName || me?.handle || 'Friend').slice(0, 40);
-    const { data, error: bad } = await sb.auth.signUp({
-      email, password: randomPassword(), options: { data: { display_name: name, referral_code: code } },
-    });
-    setBusy(false);
-    if (bad) { setError(/database error/i.test(bad.message) ? 'Couldn’t create your account. Double-check your referral code and try again.' : bad.message); return; }
-    if (data.user && data.user.identities?.length === 0) {
-      setView('existing'); setError('That email already has a POVGo account. Sign in to link TikTok to it.'); return;
+    const res = await fetch('/api/auth/tiktok/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, creator }),
+    }).catch(() => null);
+    const r = await res?.json().catch(() => null);
+    if (!res?.ok || !r?.token) {
+      setBusy(false);
+      if (res?.status === 410) { setProblem(r.error); setView('problem'); return; }
+      if (r?.field === 'code') setCodeSaved(false);
+      setError(r?.error ?? PROBLEMS.failed);
+      return;
     }
-    if (data.session) finish(creator); else setView('code');
+    const { error: bad } = await getSupabase().auth.verifyOtp({ token_hash: r.token, type: 'magiclink' });
+    if (bad) { setProblem('Your account is ready. Log in with TikTok to open it.'); setView('problem'); return; }
+    router.replace(r.next ? safe(r.next) : creator && !r.creatorTaken ? '/fan?view=myspots' : '/fan');
   }
 
+  /** Already on POVGo: sign in once, then link TikTok to that account. */
   async function link(e: React.FormEvent) {
     e.preventDefault();
     setError(''); setBusy(true);
     const { error: bad } = await getSupabase().auth.signInWithPassword({ email, password });
     if (bad) { setBusy(false); setError(bad.message); return; }
-    finish(false);
+    try {
+      const r = await api('/api/auth/tiktok/finish', { method: 'POST' });
+      router.replace(safe(r.next));
+    } catch (err) {
+      setProblem((err as Error).message); setView('problem'); setBusy(false);
+    }
   }
 
   const who = me?.handle ? `@${me.handle}` : me?.displayName ?? 'your TikTok';
   const title = view === 'loading' ? 'Signing you in…' : view === 'problem' ? 'TikTok login didn’t finish' : view === 'existing' ? 'Link your account' : 'Almost there';
   const subtitle = view === 'loading' ? 'One second.' : view === 'problem' ? problem
     : view === 'existing' ? (me?.taken ? `${who} already has a POVGo account. Sign in once and next time TikTok is all you need.` : `Sign in once to link ${who}. Next time TikTok is all you need.`)
-    : 'Add an email so you can always get back in.';
+    : 'Check this is you, then jump in. TikTok is your login from now on.';
 
   return (
     <AuthCard title={title} subtitle={subtitle} footer={null}>
@@ -136,10 +126,6 @@ export default function TikTokLoginPage() {
 
       {view === 'new' && (
         <form onSubmit={join} className="space-y-3">
-          <label className="block">
-            <span className="text-xs font-medium text-gray-600">Email</span>
-            <input className={`${inputClass} mt-1`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-          </label>
           {codeSaved ? (
             <p className="rounded-2xl bg-cloud px-4 py-2.5 text-sm font-bold text-ink">
               ✓ Code <span className="tracking-wide">{referral}</span>{' '}
@@ -177,7 +163,6 @@ export default function TikTokLoginPage() {
         </form>
       )}
 
-      {view === 'code' && <EmailCode email={email} onBack={() => setView('new')} onVerified={() => finish(creator)} />}
     </AuthCard>
   );
 }

@@ -7,6 +7,7 @@ import type { User } from '@supabase/supabase-js';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { CONTACT_EMAIL } from '@/lib/brand';
 import { NotConfigured, PasswordField, inputClass, primaryBtn } from '@/components/AuthCard';
+import { isTikTokOnly } from '@/lib/tiktokOnly';
 import SiteNav from '@/components/SiteNav';
 import BottomNav from '@/components/BottomNav';
 
@@ -76,8 +77,16 @@ export default function AccountSettings() {
           ) : (
             <>
               <NameSection user={user} isCreator={isCreator} />
-              <EmailSection user={user} />
-              <PasswordSection user={user} />
+              {isTikTokOnly(user.email) ? (
+                <Section title="Sign-in" hint="You sign in with TikTok, so there’s no password to remember.">
+                  <p className="text-sm">To get back in, tap <strong>Log in with TikTok</strong> and use the same TikTok account.</p>
+                </Section>
+              ) : (
+                <>
+                  <EmailSection user={user} />
+                  <PasswordSection user={user} />
+                </>
+              )}
               <DeleteSection />
               <p className="text-center text-sm text-gray-500 pt-2">
                 <Link href="/fan" className="text-glacier font-extrabold">Back to My Spots</Link>
