@@ -38,6 +38,7 @@ export default function TikTokLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [referral, setReferral] = useState('');
+  const [codeSaved, setCodeSaved] = useState(false); // already typed on the signup page
   const [creator, setCreator] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,7 +62,8 @@ export default function TikTokLoginPage() {
       if (!pending) return stop(PROBLEMS.expired);
       setMe(pending);
       setCreator(pending.creator && !pending.taken);
-      setReferral(savedRef());
+      const ref = savedRef();
+      setReferral(ref); setCodeSaved(Boolean(ref));
       setView(pending.taken ? 'existing' : 'new');
     })().catch(() => stop(PROBLEMS.failed));
   }, [router]);
@@ -81,11 +83,11 @@ export default function TikTokLoginPage() {
     e.preventDefault();
     setError('');
     const code = cleanRef(referral);
-    if (code.length < 3) { setError('Enter the referral code from the creator who invited you.'); return; }
+    if (code.length < 3) { setCodeSaved(false); setError('Enter the referral code from the creator who invited you.'); return; }
     setBusy(true);
     const sb = getSupabase();
     const { data: ok, error: codeErr } = await sb.rpc('check_referral_code', { p_code: code });
-    if (!codeErr && ok === false) { setBusy(false); setError('That referral code isn’t valid. Check it with the person who invited you.'); return; }
+    if (!codeErr && ok === false) { setBusy(false); setCodeSaved(false); setError('That referral code isn’t valid. Check it with the person who invited you.'); return; }
     const name = (me?.displayName || me?.handle || 'Friend').slice(0, 40);
     const { data, error: bad } = await sb.auth.signUp({
       email, password: randomPassword(), options: { data: { display_name: name, referral_code: code } },
@@ -138,11 +140,18 @@ export default function TikTokLoginPage() {
             <span className="text-xs font-medium text-gray-600">Email</span>
             <input className={`${inputClass} mt-1`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
           </label>
-          <label className="block">
-            <span className="text-xs font-medium text-gray-600">Referral code</span>
-            <input className={`${inputClass} mt-1 uppercase tracking-wide`} value={referral} onChange={(e) => setReferral(cleanRef(e.target.value))}
-              placeholder="From the creator who invited you" autoCapitalize="characters" autoCorrect="off" maxLength={20} required />
-          </label>
+          {codeSaved ? (
+            <p className="rounded-2xl bg-cloud px-4 py-2.5 text-sm font-bold text-ink">
+              ✓ Code <span className="tracking-wide">{referral}</span>{' '}
+              <button type="button" onClick={() => setCodeSaved(false)} className="font-semibold text-glacier underline">Change</button>
+            </p>
+          ) : (
+            <label className="block">
+              <span className="text-xs font-medium text-gray-600">Enter code</span>
+              <input className={`${inputClass} mt-1 uppercase tracking-wide`} value={referral} onChange={(e) => setReferral(cleanRef(e.target.value))}
+                placeholder="Invite code" autoCapitalize="characters" autoCorrect="off" maxLength={20} required />
+            </label>
+          )}
           {me?.handle && !me.taken && (
             <Switch id="tiktok-creator" on={creator} onChange={setCreator} label="I’m a creator" hint={`Put the spots from ${who} on the map.`} />
           )}
