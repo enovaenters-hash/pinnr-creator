@@ -137,8 +137,8 @@ export async function fetchLatestVideos(username: string, count = 20): Promise<R
 
 // ───────────────────────── Official API: Login Kit + Display API ─────────────────────────
 // Switched off until TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET are set. The Display API has no
-// location tags and caps captions at 150 characters, so it is used to PROVE the creator owns the
-// handle and as a fallback when the scraper is down, not as the main source.
+// location tags and caps captions at 150 characters. It proves the creator owns the handle and is the
+// main sync source for creators who connected; everyone else uses the no-login source above.
 
 const OPEN = 'https://open.tiktokapis.com';
 // user.info.profile is what returns the @username, which is how we verify the handle.
@@ -215,17 +215,27 @@ const oauth: OAuthSupport = {
 
   async fetchOwnVideos(accessToken, handle, count) {
     const fields = 'id,create_time,cover_image_url,share_url,video_description,title';
-    const res = await fetch(`${OPEN}/v2/video/list/?fields=${fields}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ max_count: Math.min(count, 20) }),
-      cache: 'no-store',
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || (j?.error?.code && j.error.code !== 'ok')) {
-      throw new Error(j?.error?.message || `TikTok video list failed (HTTP ${res.status})`);
+    // TikTok returns at most 20 per page; follow the cursor when more were asked for.
+    const rows: Array<Record<string, unknown>> = [];
+    let cursor: number | undefined;
+    while (rows.length < count) {
+      const res = await fetch(`${OPEN}/v2/video/list/?fields=${fields}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ max_count: Math.min(count - rows.length, 20), ...(cursor === undefined ? {} : { cursor }) }),
+        cache: 'no-store',
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || (j?.error?.code && j.error.code !== 'ok')) {
+        if (rows.length) break;
+        throw new Error(j?.error?.message || `TikTok video list failed (HTTP ${res.status})`);
+      }
+      const got = (j?.data?.videos ?? []) as Array<Record<string, unknown>>;
+      rows.push(...got);
+      if (!got.length || !j?.data?.has_more || j.data.cursor === undefined) break;
+      cursor = Number(j.data.cursor);
     }
-    return ((j?.data?.videos ?? []) as Array<Record<string, unknown>>).map((v): RawVideo => {
+    return rows.map((v): RawVideo => {
       const id = String(v.id ?? '');
       const created = Number(v.create_time);
       // Both fields are capped at 150 characters; keep whichever carries more of the caption.

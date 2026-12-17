@@ -16,7 +16,7 @@ export type SyncResult = { checked: number; added: number; mapped: number; tagge
  * images (TikTok's image links expire), and place pending addresses on the map.
  *
  * `supabase` is either the signed-in creator's own client (the Sync button) or the service-role
- * client (the automatic sync). `admin` is only used for the official-API fallback token.
+ * client (the automatic sync). `admin` is only used to read the official-API token.
  * Nominatim allows ~1 request/second, so `maxLookups` caps geocoding per run; anything left over
  * is picked up on the next sync.
  */
@@ -29,17 +29,21 @@ export async function syncCreator(
 ): Promise<SyncResult> {
   // Today every creator syncs from TikTok; another platform plugs in here via getProvider().
   const provider = getProvider('tiktok')!;
-  let latest: RawVideo[];
-  try {
-    latest = await provider.fetchLatest(creator.tiktok_username, count);
-  } catch (e) {
-    // The no-login source failed. If this creator connected their account, fall back to the
-    // official API (no location tags and shorter captions, but better than nothing).
-    const token = admin && provider.oauth ? await freshAccessToken(admin, creator.id, provider) : null;
-    if (!token || !provider.oauth) throw new SyncError(502, (e as Error).message);
+  // Creators who connected their account sync through the platform's official API. Everyone else,
+  // and any run where the official API fails, uses the no-login source.
+  let latest: RawVideo[] | null = null;
+  const token = admin && provider.oauth ? await freshAccessToken(admin, creator.id, provider) : null;
+  if (token && provider.oauth) {
     try {
       latest = await provider.oauth.fetchOwnVideos(token, creator.tiktok_username, count);
-    } catch {
+    } catch (e) {
+      console.error(`Official ${provider.label} sync failed for ${creator.id}:`, (e as Error).message);
+    }
+  }
+  if (!latest) {
+    try {
+      latest = await provider.fetchLatest(creator.tiktok_username, count);
+    } catch (e) {
       throw new SyncError(502, (e as Error).message);
     }
   }

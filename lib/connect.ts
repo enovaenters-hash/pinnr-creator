@@ -32,6 +32,17 @@ export const connectEnabled = (provider: PlatformProvider) =>
   Boolean(provider.oauth?.configured() && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 /**
+ * Who may connect right now. Until TikTok approves the app only its test accounts can log in, so the
+ * button is limited to POVGo admins. Set CONNECT_PUBLIC=true in Vercel after approval to open it to every creator.
+ */
+export async function canConnect(admin: SupabaseClient | null, userId: string): Promise<boolean> {
+  if (process.env.CONNECT_PUBLIC === 'true') return true;
+  if (!admin) return false;
+  const { data } = await admin.from('admins').select('user_id').eq('user_id', userId).maybeSingle();
+  return Boolean(data);
+}
+
+/**
  * A working access token for this creator and platform, refreshed (and saved) when it is about to
  * expire. Returns null if they haven't connected, or the connection can no longer be renewed.
  */
