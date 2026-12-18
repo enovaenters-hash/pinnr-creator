@@ -185,6 +185,9 @@ const oauth: OAuthSupport = {
       redirect_uri: redirectUri(request),
       state,
     });
+    // Connecting (not logging in) always shows TikTok's permission page, even for an account that agreed before,
+    // so creators see exactly what they share. TikTok's documented `disable_auto_auth` switch.
+    if (!identityOnly) p.set('disable_auto_auth', '1');
     return `https://www.tiktok.com/v2/auth/authorize/?${p}`;
   },
 
