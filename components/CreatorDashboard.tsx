@@ -7,6 +7,7 @@ import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { categoryColor, CONTENT_TYPES, creatorTypes, type Creator, type Video } from '@/lib/types';
 import { api } from '@/lib/api';
 import VideoEditForm from '@/components/VideoEditForm';
+import Link from 'next/link';
 import VideoPopup from '@/components/VideoPopup';
 import ConnectedAccounts from '@/components/ConnectedAccounts';
 import ReferralPanel from '@/components/ReferralPanel';
@@ -42,6 +43,9 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   /** The video playing in the popup. */
   const [watchingId, setWatchingId] = useState<string | null>(null);
   const closePopup = useCallback(() => setWatchingId(null), []);
+  /** Where a video sits on the public map; null when fans can't see it there (no pin yet, or hidden). */
+  const mapHref = useCallback((v: Video) =>
+    v.lat !== null && v.lng !== null && !v.hidden && !creator?.hidden ? `/?focus=${v.id}` : null, [creator?.hidden]);
   const [groups, setGroups] = useState<Group[]>([]);
   /** False when the creator_groups table isn't set up yet (supabase/creator-groups.sql not run). */
   const [groupsReady, setGroupsReady] = useState(true);
@@ -414,8 +418,11 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
                           </button>
                         );
                       })()}
+                      {mapHref(v) && (
+                        <Link href={mapHref(v)!} className={`${groupsReady ? '' : 'ml-auto '}text-blue-600 font-medium`}>View on map</Link>
+                      )}
                       <button onClick={() => setEditingId(editingId === v.id ? null : v.id)}
-                        className={`${groupsReady ? '' : 'ml-auto '}text-blue-600 font-medium`}>
+                        className={`${groupsReady || mapHref(v) ? '' : 'ml-auto '}text-blue-600 font-medium`}>
                         {editingId === v.id ? 'Close' : 'Edit'}
                       </button>
                     </div>
@@ -432,7 +439,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
             ))}
           </ul>
           {watchingId && shown.some((x) => x.id === watchingId) && (
-            <VideoPopup videos={shown} id={watchingId} onChange={setWatchingId} onClose={closePopup}
+            <VideoPopup videos={shown} id={watchingId} onChange={setWatchingId} onClose={closePopup} mapHref={mapHref}
               onEdit={(vid) => {
                 setWatchingId(null); setEditingId(vid);
                 requestAnimationFrame(() => document.getElementById(`video-${vid}`)?.scrollIntoView({ block: 'center' }));
