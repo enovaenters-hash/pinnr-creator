@@ -217,6 +217,7 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       }
       const params = new URLSearchParams(window.location.search);
       const focusId = params.get('focus');
+      const pinId = params.get('pin'); // ?pin=<video id>: show that spot's pin on the map, without opening the video
       const want = (params.get('creator') ?? initialCreator ?? '').replace(/^@/, '').toLowerCase();
 
       const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -1254,13 +1255,23 @@ export default function FanMap({ initialCreator = null, embedded = false, home =
       // ── Start: creator from URL, then focus a specific video if asked (?focus=<video id>) ──
       let start = CREATORS.some((c) => c.handle === want) ? want : null;
       const focusPlace = focusId ? ALL.find((p) => p.videos.some((v) => v.dbId === focusId)) : undefined;
-      if (focusPlace && start && focusPlace.creator !== start && !embedded) start = null;
+      const pinPlace = !focusPlace && pinId ? ALL.find((p) => p.videos.some((v) => v.dbId === pinId)) : undefined;
+      const wanted = focusPlace ?? pinPlace;
+      if (wanted && start && wanted.creator !== start && !embedded) start = null;
       if (mine) {
         const wantList = params.get('list');
         openMine(wantList && (wantList === 'all' || isList(wantList)) ? wantList : defaultKey());
       } else openPub(start);
       if (embedded && CUR) loadGroups(CUR);
       if (!mine && focusPlace && PUBSET.includes(focusPlace)) setTimeout(() => selectPub(PUBSET.indexOf(focusPlace), focusId!), 150);
+      if (!mine && pinPlace && PUBSET.includes(pinPlace)) setTimeout(() => {
+        const i = PUBSET.indexOf(pinPlace);
+        if (pubMarkers[i] && pubmap && !pubmap.hasLayer(pubMarkers[i])) pubmap.addLayer(pubMarkers[i]);
+        lightMarker(i);
+        document.getElementById('pubmap')?.scrollIntoView({ block: 'center' });
+        pubmap?.flyTo([pinPlace.lat, pinPlace.lon], 16, { duration: 0.6 });
+        const url = new URL(window.location.href); url.searchParams.delete('pin'); window.history.replaceState(null, '', url);
+      }, 150);
 
       // Other parts of the page (the creator page's top 3) can open a spot here.
       onFocus = (e: Event) => {

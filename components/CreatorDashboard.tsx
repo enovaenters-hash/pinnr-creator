@@ -45,7 +45,7 @@ export default function CreatorDashboard({ embedded = false }: { embedded?: bool
   const closePopup = useCallback(() => setWatchingId(null), []);
   /** Where a video sits on the public map; null when fans can't see it there (no pin yet, or hidden). */
   const mapHref = useCallback((v: Video) =>
-    v.lat !== null && v.lng !== null && !v.hidden && !creator?.hidden ? `/?focus=${v.id}` : null, [creator?.hidden]);
+    v.lat !== null && v.lng !== null && !v.hidden && !creator?.hidden ? `/?pin=${v.id}` : null, [creator?.hidden]);
   const [groups, setGroups] = useState<Group[]>([]);
   /** False when the creator_groups table isn't set up yet (supabase/creator-groups.sql not run). */
   const [groupsReady, setGroupsReady] = useState(true);
