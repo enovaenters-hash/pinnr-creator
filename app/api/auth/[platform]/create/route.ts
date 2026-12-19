@@ -5,22 +5,24 @@ import { getProvider } from '@/lib/platforms';
 import { allow, clientKey } from '@/lib/rateLimit';
 import { cleanRef } from '@/lib/referral';
 import { PENDING_COOKIE, addCreatorProfile, findLoginUser, linkLogin, openPending, saveConnectionIfCreator, signInToken } from '@/lib/socialLogin';
-import { placeholderEmail } from '@/lib/tiktokOnly';
+import { placeholderEmail } from '@/lib/socialOnly';
+import { canSyncWith } from '@/lib/platforms/types';
 
 /**
- * New to POVGo, signing up with TikTok: no email or password, TikTok is how they prove who they are.
+ * New to POVGo, signing up with TikTok or Instagram: no email or password, the platform is how they prove who they are.
  *   POST { code, creator? }  ->  { token }  a single-use sign-in token for the new account
  */
-export async function POST(request: NextRequest) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
+  const { platform } = await params;
   const headers = { 'Cache-Control': 'no-store' };
   const fail = (error: string, status: number, field?: string) => NextResponse.json({ error, field }, { status, headers });
-  if (!allow(`tiktok-signup:${clientKey(request)}`, 20, 3_600_000)) return fail('Too many tries. Please wait a while and try again.', 429);
+  if (!allow(`social-signup:${clientKey(request)}`, 20, 3_600_000)) return fail('Too many tries. Please wait a while and try again.', 429);
 
   const admin = getSupabaseAdmin();
-  const provider = getProvider('tiktok');
-  if (!admin || !provider) return fail('TikTok login isn’t switched on yet.', 503);
+  const provider = getProvider(platform);
+  if (!admin || !provider) return fail('That login isn’t switched on yet.', 503);
   const pending = openPending(request.cookies.get(PENDING_COOKIE)?.value);
-  if (!pending) return fail('That took a little too long. Please sign up with TikTok again.', 410);
+  if (!pending || pending.platform !== provider.id) return fail(`That took a little too long. Please sign up with ${provider.label} again.`, 410);
   const { profile } = pending;
 
   const body = (await request.json().catch(() => ({}))) as { code?: string; creator?: boolean };
@@ -36,20 +38,20 @@ export async function POST(request: NextRequest) {
     if (!userId) {
       const name = (profile.displayName || profile.handle || 'Friend').slice(0, 40);
       const made = await admin.auth.admin.createUser({
-        email: placeholderEmail(randomBytes(12).toString('hex')), password: randomBytes(32).toString('base64url'),
+        email: placeholderEmail(provider.id, randomBytes(12).toString('hex')), password: randomBytes(32).toString('base64url'),
         email_confirm: true, user_metadata: { display_name: name, referral_code: code },
       });
       if (made.error || !made.data.user) return fail('Couldn’t create your account. Please try again.', 500);
       userId = made.data.user.id;
       if (!(await linkLogin(admin, userId, provider.id, profile))) {
         await admin.auth.admin.deleteUser(userId); // lost a race with another tap; don't leave an account nobody can open
-        return fail('Please log in with TikTok again.', 409);
+        return fail(`Please log in with ${provider.label} again.`, 409);
       }
-      if (body.creator) creatorTaken = !(await addCreatorProfile(admin, userId, profile));
+      if (body.creator && canSyncWith(provider)) creatorTaken = !(await addCreatorProfile(admin, userId, profile));
       await saveConnectionIfCreator(admin, userId, provider, profile);
     }
     const token = await signInToken(admin, userId);
-    if (!token) return fail('Your account is ready. Please log in with TikTok.', 500);
+    if (!token) return fail(`Your account is ready. Please log in with ${provider.label}.`, 500);
     const res = NextResponse.json({ token, creatorTaken, next: pending.next }, { headers });
     res.cookies.set(PENDING_COOKIE, '', { path: '/api', maxAge: 0 });
     return res;

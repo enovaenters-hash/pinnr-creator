@@ -3,6 +3,7 @@ import { getRequestUser } from '@/lib/supabase';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { allProviders } from '@/lib/platforms';
 import { canConnect, connectEnabled } from '@/lib/connect';
+import { canSyncWith } from '@/lib/platforms/types';
 
 /** Which platforms the signed-in creator can connect, and which they already have. */
 export async function GET(request: Request) {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
   const allowed = await canConnect(admin, auth.user.id);
 
   return NextResponse.json({
-    platforms: allProviders().filter((p) => p.oauth).map((p) => ({
+    platforms: allProviders().filter((p) => p.oauth && canSyncWith(p)).map((p) => ({
       id: p.id,
       label: p.label,
       available: allowed && connectEnabled(p),

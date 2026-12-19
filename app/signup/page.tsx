@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
-import TikTokLoginButton from '@/components/TikTokLoginButton';
+import SocialLoginButtons from '@/components/SocialLoginButtons';
 import EmailCode from '@/components/EmailCode';
 import { cleanRef, rememberRef, savedRef } from '@/lib/referral';
 
 /**
- * One sign-up for everyone. The first screen is only: your code, Sign up with TikTok, Sign up with email.
+ * One sign-up for everyone. The first screen is only: your code, Sign up with TikTok / Instagram, Sign up with email.
  * Email opens the form, where "I'm a creator" is a switch that reveals the TikTok username field
  * (/signup?as=creator starts with it on). Anyone can also flip it on later from My Spots.
  */
@@ -36,7 +36,7 @@ export default function SignupPage() {
     if (ref) { setReferral(ref); setFromLink(true); rememberRef(ref); }
   }, []);
 
-  /** The code is needed either way: check it, then keep it so it is still there after the trip to TikTok. */
+  /** The code is needed either way: check it, then keep it so it is still there after the trip to TikTok or Instagram. */
   async function codeOk(): Promise<boolean> {
     setError('');
     const code = cleanRef(referral);
@@ -115,7 +115,7 @@ export default function SignupPage() {
             </label>
           )}
           {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
-          <TikTokLoginButton creator={creator} label="Sign up with TikTok" divider={false} beforeGo={codeOk} />
+          <SocialLoginButtons creator={creator} verb="Sign up" divider={false} beforeGo={codeOk} />
           <button className="btn-ghost w-full py-3 text-sm" disabled={busy}>Sign up with email</button>
         </form>
       ) : (

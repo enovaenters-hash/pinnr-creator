@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, inputClass, primaryBtn } from '@/components/AuthCard';
-import TikTokLoginButton from '@/components/TikTokLoginButton';
+import SocialLoginButtons from '@/components/SocialLoginButtons';
 import EmailCode from '@/components/EmailCode';
 import NewPassword from '@/components/NewPassword';
 import { setGuestFlag } from '@/lib/guest';
@@ -76,7 +76,7 @@ export default function LoginPage() {
         <EmailCode email={email} onBack={() => setNeedCode(false)} onVerified={done} />
       ) : (
       <>
-      <TikTokLoginButton />
+      <SocialLoginButtons />
       <form onSubmit={onSubmit} className="space-y-3">
         <label className="block">
           <span className="text-xs font-medium text-gray-600">Email</span>

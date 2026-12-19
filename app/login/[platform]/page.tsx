@@ -2,28 +2,35 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
 import { cleanRef, savedRef } from '@/lib/referral';
 
-interface Pending { handle: string | null; displayName: string | null; avatarUrl: string | null; taken: boolean; creator: boolean; next: string | null }
+interface Pending { handle: string | null; displayName: string | null; avatarUrl: string | null; taken: boolean; creator: boolean; canBeCreator: boolean; next: string | null }
 
-const PROBLEMS: Record<string, string> = {
-  off: 'TikTok login isn’t switched on yet.',
-  cancelled: 'You cancelled, or TikTok said no. Nothing was shared.',
+const LABELS: Record<string, string> = { tiktok: 'TikTok', instagram: 'Instagram' };
+
+const problems = (name: string): Record<string, string> => ({
+  off: `${name} login isn’t switched on yet.`,
+  cancelled: name === 'Instagram'
+    ? 'You cancelled, or Instagram said no. Nothing was shared. Instagram login only works with creator and business accounts.'
+    : `You cancelled, or ${name} said no. Nothing was shared.`,
   expired: 'That link expired. Please try again.',
-  failed: 'Something went wrong talking to TikTok. Please try again.',
-};
+  failed: `Something went wrong talking to ${name}. Please try again.`,
+});
 const safe = (n: string | null | undefined) => (n && /^\/(?![/\\])/.test(n) ? n : '/fan');
 
 /**
- * Where "Log in with TikTok" lands. A TikTok account we know is signed in straight away (single-use token after the #).
+ * Where "Log in with TikTok / Instagram" lands (/login/tiktok, /login/instagram). An account we know is signed in straight away (single-use token after the #).
  * A new one confirms with a referral code (no email or password), or signs in once to the POVGo account they have to link it.
  */
-export default function TikTokLoginPage() {
+export default function SocialLoginPage() {
   const router = useRouter();
+  const platform = String(useParams<{ platform: string }>().platform ?? 'tiktok');
+  const name = LABELS[platform] ?? 'TikTok';
+  const PROBLEMS = problems(name);
   const started = useRef(false);
   const [view, setView] = useState<'loading' | 'problem' | 'new' | 'existing'>('loading');
   const [me, setMe] = useState<Pending | null>(null);
@@ -51,24 +58,25 @@ export default function TikTokLoginPage() {
         if (bad) return stop(PROBLEMS.expired);
         return router.replace(safe(hash.get('next')));
       }
-      const { pending } = await fetch('/api/auth/tiktok/pending').then((r) => r.json());
+      const { pending } = await fetch(`/api/auth/${platform}/pending`).then((r) => r.json());
       if (!pending) return stop(PROBLEMS.expired);
       setMe(pending);
-      setCreator(pending.creator && !pending.taken);
+      setCreator(pending.creator && pending.canBeCreator && !pending.taken);
       const ref = savedRef();
       setReferral(ref); setCodeSaved(Boolean(ref));
       setView(pending.taken ? 'existing' : 'new');
     })().catch(() => stop(PROBLEMS.failed));
-  }, [router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router, platform]);
 
-  /** New here: make the account (TikTok proves who they are, so no email or password) and sign in. */
+  /** New here: make the account (the platform proves who they are, so no email or password) and sign in. */
   async function join(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     const code = cleanRef(referral);
     if (code.length < 3) { setCodeSaved(false); setError('Enter the code from the creator who invited you.'); return; }
     setBusy(true);
-    const res = await fetch('/api/auth/tiktok/create', {
+    const res = await fetch(`/api/auth/${platform}/create`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, creator }),
     }).catch(() => null);
     const r = await res?.json().catch(() => null);
@@ -80,29 +88,29 @@ export default function TikTokLoginPage() {
       return;
     }
     const { error: bad } = await getSupabase().auth.verifyOtp({ token_hash: r.token, type: 'magiclink' });
-    if (bad) { setProblem('Your account is ready. Log in with TikTok to open it.'); setView('problem'); return; }
+    if (bad) { setProblem(`Your account is ready. Log in with ${name} to open it.`); setView('problem'); return; }
     router.replace(r.next ? safe(r.next) : creator && !r.creatorTaken ? '/fan?view=myspots' : '/fan');
   }
 
-  /** Already on POVGo: sign in once, then link TikTok to that account. */
+  /** Already on POVGo: sign in once, then link this platform to that account. */
   async function link(e: React.FormEvent) {
     e.preventDefault();
     setError(''); setBusy(true);
     const { error: bad } = await getSupabase().auth.signInWithPassword({ email, password });
     if (bad) { setBusy(false); setError(bad.message); return; }
     try {
-      const r = await api('/api/auth/tiktok/finish', { method: 'POST' });
+      const r = await api(`/api/auth/${platform}/finish`, { method: 'POST' });
       router.replace(safe(r.next));
     } catch (err) {
       setProblem((err as Error).message); setView('problem'); setBusy(false);
     }
   }
 
-  const who = me?.handle ? `@${me.handle}` : me?.displayName ?? 'your TikTok';
-  const title = view === 'loading' ? 'Signing you in…' : view === 'problem' ? 'TikTok login didn’t finish' : view === 'existing' ? 'Link your account' : 'Almost there';
+  const who = me?.handle ? `@${me.handle}` : me?.displayName ?? `your ${name}`;
+  const title = view === 'loading' ? 'Signing you in…' : view === 'problem' ? `${name} login didn’t finish` : view === 'existing' ? 'Link your account' : 'Almost there';
   const subtitle = view === 'loading' ? 'One second.' : view === 'problem' ? problem
-    : view === 'existing' ? (me?.taken ? `${who} already has a POVGo account. Sign in once and next time TikTok is all you need.` : `Sign in once to link ${who}. Next time TikTok is all you need.`)
-    : 'Check this is you, then jump in. TikTok is your login from now on.';
+    : view === 'existing' ? (me?.taken ? `${who} already has a POVGo account. Sign in once and next time ${name} is all you need.` : `Sign in once to link ${who}. Next time ${name} is all you need.`)
+    : `Check this is you, then jump in. ${name} is your login from now on.`;
 
   return (
     <AuthCard title={title} subtitle={subtitle} footer={null}>
@@ -112,14 +120,14 @@ export default function TikTokLoginPage() {
           {me.avatarUrl && <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" />}
           <div className="min-w-0 text-sm text-ink">
             <p className="truncate font-extrabold">{me.displayName || who}</p>
-            <p className="truncate text-xs font-bold text-glacier">✓ {who} on TikTok</p>
+            <p className="truncate text-xs font-bold text-glacier">✓ {who} on {name}</p>
           </div>
         </div>
       )}
 
       {view === 'problem' && (
         <div className="space-y-3">
-          <a href="/api/auth/tiktok/start" className={`${primaryBtn} block text-center`}>Try TikTok again</a>
+          <a href={`/api/auth/${platform}/start`} className={`${primaryBtn} block text-center`}>Try {name} again</a>
           <Link href="/login" className="block text-center text-sm font-bold text-glacier hover:underline">Sign in with email instead</Link>
         </div>
       )}
@@ -138,7 +146,7 @@ export default function TikTokLoginPage() {
                 placeholder="Invite code" autoCapitalize="characters" autoCorrect="off" maxLength={20} required />
             </label>
           )}
-          {me?.handle && !me.taken && (
+          {me?.handle && me.canBeCreator && !me.taken && (
             <Switch id="tiktok-creator" on={creator} onChange={setCreator} label="I’m a creator" hint={`Put the spots from ${who} on the map.`} />
           )}
           {error && <p className="text-sm text-red-600">{error}</p>}
@@ -158,7 +166,7 @@ export default function TikTokLoginPage() {
             <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
           </label>
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <button className={primaryBtn} disabled={busy}>{busy ? 'Linking…' : 'Sign in and link TikTok'}</button>
+          <button className={primaryBtn} disabled={busy}>{busy ? 'Linking…' : `Sign in and link ${name}`}</button>
           <button type="button" onClick={() => { setView('new'); setError(''); }} className="mx-auto block text-sm font-bold text-glacier hover:underline">I’m new to POVGo</button>
         </form>
       )}

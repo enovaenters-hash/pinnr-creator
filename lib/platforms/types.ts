@@ -16,6 +16,9 @@ export interface Poi {
   kind: string | null;
 }
 
+/** True when this platform can be connected on the dashboard and synced, not just used to log in. */
+export const canSyncWith = (p: PlatformProvider) => p.syncs !== false;
+
 /** One post, in a platform-neutral shape. (`tiktokId` is the platform's own post id for any platform.) */
 export interface RawVideo {
   tiktokId: string;
@@ -63,6 +66,8 @@ export interface PlatformProvider {
   label: string;
   /** Column on `creators` that holds this platform's handle. */
   handleColumn: 'tiktok_username';
+  /** False for a platform we only log in with (no connect, no syncing posts yet). Default true. */
+  syncs?: boolean;
   /** Latest public posts for a handle, no login needed (the default sync source). */
   fetchLatest(handle: string, count: number): Promise<RawVideo[]>;
   oauth?: OAuthSupport;

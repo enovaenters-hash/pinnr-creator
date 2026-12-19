@@ -34,6 +34,11 @@ export function readState(state: string | null, platform: string, nonce: string 
 export const connectEnabled = (provider: PlatformProvider) =>
   Boolean(provider.oauth?.configured() && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+/** Everyone may see this platform's login buttons (set after the platform approves the app): CONNECT_PUBLIC for TikTok,
+ *  INSTAGRAM_PUBLIC for Instagram. */
+export const loginOpen = (provider: PlatformProvider) =>
+  process.env[provider.id === 'tiktok' ? 'CONNECT_PUBLIC' : `${provider.id.toUpperCase()}_PUBLIC`] === 'true';
+
 /** POVGo accounts (by id) that may test connecting before approval, besides admins. */
 const CONNECT_TESTERS = new Set(['2d154d99-ffe9-4148-948d-d4a07e742dd6']); // @andreco2689
 

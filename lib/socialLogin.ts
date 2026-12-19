@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ConnectedProfile, PlatformProvider } from './platforms/types';
+import { canSyncWith, type ConnectedProfile, type PlatformProvider } from './platforms/types';
 
 /**
- * Server-only helpers for "Log in with TikTok".
+ * Server-only helpers for "Log in with TikTok" / "Log in with Instagram".
  *
  * The round trip: /api/auth/tiktok/start sets a cookie and sends the browser to TikTok; TikTok returns to the
  * same callback as "Connect TikTok". A TikTok account we know signs straight in. One we don't know is kept for
@@ -54,7 +54,7 @@ export function readLoginState(state: string | null, platform: string, nonce: st
 }
 
 // ── The TikTok account waiting to be linked ──
-export interface Pending { profile: ConnectedProfile; next: string | null; creator: boolean }
+export interface Pending { platform: string; profile: ConnectedProfile; next: string | null; creator: boolean }
 
 export function sealPending(p: Pending): string {
   const iv = randomBytes(12);
@@ -106,7 +106,7 @@ const canSync = (p: ConnectedProfile) => (p.tokens.scope ?? '').split(/[,\s]+/).
 export async function saveConnectionIfCreator(
   admin: SupabaseClient, userId: string, provider: PlatformProvider, p: ConnectedProfile,
 ): Promise<boolean> {
-  if (!p.handle || !canSync(p)) return false;
+  if (!canSyncWith(provider) || !p.handle || !canSync(p)) return false;
   const { data } = await admin.from('creators').select('id').eq('id', userId).eq(provider.handleColumn, p.handle).maybeSingle();
   if (!data) return false;
   const { error } = await admin.from('social_connections').upsert({

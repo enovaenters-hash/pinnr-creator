@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/supabase';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getProvider } from '@/lib/platforms';
+import { canSyncWith } from '@/lib/platforms/types';
 import { NONCE_COOKIE, cookieOptions, newNonce } from '@/lib/socialLogin';
 import { canConnect, connectEnabled, makeState } from '@/lib/connect';
 
@@ -9,7 +10,7 @@ import { canConnect, connectEnabled, makeState } from '@/lib/connect';
 export async function POST(request: Request, { params }: { params: Promise<{ platform: string }> }) {
   const { platform } = await params;
   const provider = getProvider(platform);
-  if (!provider?.oauth) return NextResponse.json({ error: 'That platform can’t be connected.' }, { status: 404 });
+  if (!provider?.oauth || !canSyncWith(provider)) return NextResponse.json({ error: 'That platform can’t be connected.' }, { status: 404 });
   if (!connectEnabled(provider)) {
     return NextResponse.json({ error: `${provider.label} login isn’t switched on yet.` }, { status: 501 });
   }

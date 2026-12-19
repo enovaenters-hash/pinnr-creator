@@ -20,6 +20,9 @@ export default function PrivacyPage() {
       <h2>If you log in with TikTok</h2>
       <p>TikTok shares your account ID, username, display name and profile picture with us. We keep your account ID and username so we can sign you in next time. TikTok doesn’t share your email with us, and we don’t ask for it when you sign up this way. If you sign up as a creator we also ask TikTok for your public videos, as described below.</p>
 
+      <h2>If you log in with Instagram</h2>
+      <p>Instagram shares your account ID, username, name and profile picture with us. We keep your account ID and username so we can sign you in next time. We don’t read your posts or messages, and Instagram doesn’t share your email with us.</p>
+
       <h2>If you connect a social account</h2>
       <p>Creators can connect their TikTok account (and other platforms in future) to prove the handle is theirs. When you do, the platform shares with us your account ID, username, display name, profile picture and your public videos. We store the access tokens the platform gives us on our servers, where the website cannot read them, and use them only to confirm your handle and sync your public videos. We never post for you or see your private messages. You can disconnect at any time from your dashboard, which deletes our copy of the tokens, or remove POVGo from the app’s settings on the platform.</p>
 
