@@ -1,67 +1,67 @@
 import type { ConnectedProfile, OAuthSupport, PlatformProvider } from './types';
 
 /**
- * Instagram, through Meta's "Instagram API with Instagram Login" (Business Login for Instagram).
- * Only Instagram professional accounts (Creator or Business) can use it: Meta shut down the API for personal
- * accounts in December 2024, so this is a login for creators and businesses, not for most fans.
+ * Instagram, through Meta's "Instagram API with Unified Login" (Facebook Login for Business with a configuration).
+ * Meta no longer lets new apps use plain Instagram Login. People log in with Instagram or Facebook, pick a business
+ * portfolio, then the Instagram account to share. Only Instagram professional (Creator or Business) accounts work.
  *
- * For now it is LOGIN ONLY: we learn who they are and let them sign in. We don't keep their tokens or read their posts
- * (`syncs: false`). Turning Reels into map pins needs an Instagram player on the map; that's a later step.
+ * For now it is LOGIN ONLY: we read who they are once and keep no tokens (`syncs: false`). Turning Reels into map pins
+ * (and an Instagram player on the map) is a later step.
  *
- * Keys (Meta App Dashboard > Instagram > API setup with Instagram login): INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET.
- * Redirect URI to register there: https://www.povgosocial.com/api/connect/instagram/callback
+ * Settings: the Meta app id and the login configuration id are public (they are in the Login URL), so they default here.
+ * Only META_APP_SECRET (App settings > Basic > App secret) must be set in Vercel. Redirect URL registered with Meta:
+ * https://www.povgosocial.com/api/connect/instagram/callback
  */
 
-const GRAPH = 'https://graph.instagram.com/v26.0';
-const SCOPE = 'instagram_business_basic';
+const FB = 'https://graph.facebook.com/v27.0';
+const appId = () => process.env.META_APP_ID || '2098972837488216';
+const configId = () => process.env.INSTAGRAM_CONFIG_ID || '3543356405850992';
 
 const redirectUri = (request: Request) =>
   process.env.INSTAGRAM_REDIRECT_URI || `${new URL(request.url).origin}/api/connect/instagram/callback`;
 
+async function graph(path: string, token: string) {
+  const res = await fetch(`${FB}${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`, { cache: 'no-store' });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || j?.error) throw new Error(j?.error?.message || `Instagram request failed (HTTP ${res.status})`);
+  return j;
+}
+
 const oauth: OAuthSupport = {
-  configured: () => Boolean(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET),
+  configured: () => Boolean(process.env.META_APP_SECRET),
 
   authorizeUrl(request, state) {
     const p = new URLSearchParams({
-      client_id: process.env.INSTAGRAM_APP_ID!,
-      redirect_uri: redirectUri(request),
+      client_id: appId(),
+      config_id: configId(),
+      override_default_response_type: 'true',
       response_type: 'code',
-      scope: SCOPE,
+      redirect_uri: redirectUri(request),
       state,
     });
-    return `https://www.instagram.com/oauth/authorize?${p}`;
+    return `https://www.facebook.com/dialog/oauth?${p}`;
   },
 
   async exchangeCode(code, request): Promise<ConnectedProfile> {
-    const res = await fetch('https://api.instagram.com/oauth/access_token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: process.env.INSTAGRAM_APP_ID!,
-        client_secret: process.env.INSTAGRAM_APP_SECRET!,
-        grant_type: 'authorization_code',
-        redirect_uri: redirectUri(request),
-        code: code.replace(/#_$/, ''),
-      }),
-      cache: 'no-store',
-    });
-    const j = await res.json().catch(() => ({}));
-    const t = Array.isArray(j?.data) ? j.data[0] : j; // Meta has returned both shapes
-    if (!res.ok || !t?.access_token) throw new Error(j?.error_message || j?.error?.message || `Instagram sign-in failed (HTTP ${res.status})`);
+    const t = await graph(`/oauth/access_token?${new URLSearchParams({
+      client_id: appId(), client_secret: process.env.META_APP_SECRET!, redirect_uri: redirectUri(request), code,
+    })}`, '').catch((e) => { throw new Error(`Instagram sign-in failed: ${(e as Error).message}`); });
+    if (!t?.access_token) throw new Error('Instagram sign-in failed.');
 
-    const me = await fetch(`${GRAPH}/me?${new URLSearchParams({ fields: 'user_id,username,name,profile_picture_url,account_type', access_token: t.access_token })}`, { cache: 'no-store' });
-    const u = await me.json().catch(() => ({}));
-    if (!me.ok || !(u?.user_id || u?.id)) throw new Error(u?.error?.message || `Couldn't read your Instagram profile (HTTP ${me.status})`);
+    // The Instagram account they chose to share with POVGo.
+    const assigned = await graph('/me/assigned_instagram_accounts', t.access_token);
+    const igId = assigned?.data?.[0]?.id;
+    if (!igId) throw new Error('No Instagram account was shared. Pick your Instagram creator or business account when asked.');
+    const u = await graph(`/${encodeURIComponent(igId)}?fields=id,username,name,profile_picture_url`, t.access_token);
 
     return {
-      // user_id is the account's own Instagram id (the same for every app), so links survive key changes.
-      externalId: String(u.user_id ?? t.user_id ?? u.id),
+      externalId: String(u.id ?? igId), // the Instagram account's own id: the same whichever way they log in
       handle: u.username ? String(u.username).toLowerCase() : null,
       displayName: u.name || null,
       avatarUrl: u.profile_picture_url || null,
       tokens: { // used only to read the profile above; never stored
         accessToken: t.access_token, refreshToken: '', expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-        refreshExpiresAt: null, scope: Array.isArray(t.permissions) ? t.permissions.join(',') : (t.permissions ?? SCOPE),
+        refreshExpiresAt: null, scope: 'instagram_basic',
       },
     };
   },
