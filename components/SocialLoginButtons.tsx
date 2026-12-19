@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { rememberPreview } from '@/lib/linkedLogins';
 
 type Id = 'tiktok' | 'instagram';
 const ALL: Array<{ id: Id; name: string; preview: string; className: string }> = [
@@ -23,6 +24,7 @@ export default function SocialLoginButtons({ creator = false, verb = 'Log in', d
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setNext(q.get('next') ?? '');
+    rememberPreview(q);
     Promise.all(ALL.map((p) => fetch(`/api/auth/${p.id}/status`).then((r) => r.json())
       .then((s) => (s.open || (s.ready && q.get(p.preview) === '1') ? p.id : null)).catch(() => null)))
       .then((ids) => setShown(ids.filter((x): x is Id => Boolean(x))));

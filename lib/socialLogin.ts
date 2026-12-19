@@ -31,12 +31,13 @@ export const safeNext = (next: string | null | undefined) =>
   next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? next.slice(0, 300) : null;
 
 // ── State: signed, 10 minutes, and only valid in the browser that started (its nonce must match the cookie) ──
-export interface LoginState { next: string | null; creator: boolean }
+/** `link`: a signed-in POVGo user adding this platform to their account ("Claim your handle"). */
+export interface LoginState { next: string | null; creator: boolean; link?: string | null }
 
 const sign = (p: string) => createHmac('sha256', key('login-state')).update(p).digest('base64url');
 
 export function makeLoginState(platform: string, nonce: string, s: LoginState): string {
-  const p = Buffer.from(JSON.stringify({ k: 'login', p: platform, n: nonce, x: s.next, c: s.creator, e: Date.now() + 10 * 60_000 })).toString('base64url');
+  const p = Buffer.from(JSON.stringify({ k: 'login', p: platform, n: nonce, x: s.next, c: s.creator, l: s.link ?? null, e: Date.now() + 10 * 60_000 })).toString('base64url');
   return `L.${p}.${sign(p)}`;
 }
 
@@ -49,7 +50,7 @@ export function readLoginState(state: string | null, platform: string, nonce: st
   try {
     const d = JSON.parse(Buffer.from(p, 'base64url').toString());
     if (d.k !== 'login' || d.p !== platform || typeof d.n !== 'string' || !same(d.n, nonce) || !(d.e > Date.now())) return null;
-    return { next: safeNext(d.x), creator: Boolean(d.c) };
+    return { next: safeNext(d.x), creator: Boolean(d.c), link: typeof d.l === 'string' ? d.l : null };
   } catch { return null; }
 }
 

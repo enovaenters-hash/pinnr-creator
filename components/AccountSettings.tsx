@@ -9,6 +9,7 @@ import { CONTACT_EMAIL } from '@/lib/brand';
 import { NotConfigured, PasswordField, inputClass, primaryBtn } from '@/components/AuthCard';
 import { socialOnlyPlatform } from '@/lib/socialOnly';
 import SiteNav from '@/components/SiteNav';
+import LinkedLogins from '@/components/LinkedLogins';
 import BottomNav from '@/components/BottomNav';
 
 type Msg = { kind: 'ok' | 'err'; text: string } | null;
@@ -77,6 +78,9 @@ export default function AccountSettings() {
           ) : (
             <>
               <NameSection user={user} isCreator={isCreator} />
+              <Section title="Linked logins" hint="Claim your handle: link TikTok and Instagram so you can log in with either, and nobody else can claim them.">
+                <LinkedLogins />
+              </Section>
               {socialOnlyPlatform(user.email) ? (
                 <Section title="Sign-in" hint={`You sign in with ${socialOnlyPlatform(user.email)}, so there’s no password to remember.`}>
                   <p className="text-sm">To get back in, tap <strong>Log in with {socialOnlyPlatform(user.email)}</strong> and use the same {socialOnlyPlatform(user.email)} account.</p>

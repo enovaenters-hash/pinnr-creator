@@ -94,6 +94,20 @@ async function login(request: NextRequest, url: URL, provider: PlatformProvider 
   try {
     const profile = await provider.oauth.exchangeCode(code, request);
     const userId = await findLoginUser(admin, provider.id, profile.externalId);
+
+    // "Claim your handle": a signed-in user adding this platform to their own account.
+    if (state.link) {
+      const back = state.next ?? '/settings';
+      const to = (q: Record<string, string>) => `${back}${back.includes('?') ? '&' : '?'}${new URLSearchParams(q)}`;
+      if (userId && userId !== state.link) {
+        return go(to({ link_error: `That ${provider.label} account is already linked to a different POVGo account.` }));
+      }
+      if (!(await linkLogin(admin, state.link, provider.id, profile))) {
+        return go(to({ link_error: `Couldn’t link ${provider.label}. Please try again.` }));
+      }
+      return go(to({ linked: provider.id }));
+    }
+
     const token = userId ? await signInToken(admin, userId) : null;
     if (userId && token) {
       await linkLogin(admin, userId, provider.id, profile);

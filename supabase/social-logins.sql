@@ -14,3 +14,6 @@ create table if not exists public.social_logins (
   unique (platform, external_id)
 );
 alter table public.social_logins enable row level security;
+
+-- The account the person picked as their main one ("Choose your main account", TikTok by default). Safe to re-run.
+alter table public.social_logins add column if not exists is_primary boolean not null default false;

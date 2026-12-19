@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { getSupabase } from '@/lib/supabase';
 import { AuthCard, PasswordField, Switch, inputClass, primaryBtn } from '@/components/AuthCard';
 import { cleanRef, savedRef } from '@/lib/referral';
+import { visible } from '@/lib/linkedLogins';
 
 interface Pending { handle: string | null; displayName: string | null; avatarUrl: string | null; taken: boolean; creator: boolean; canBeCreator: boolean; next: string | null }
 
@@ -42,12 +43,15 @@ export default function SocialLoginPage() {
   const [creator, setCreator] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [other, setOther] = useState<string | null>(null); // the other platform, when it can be used here
 
   useEffect(() => {
     if (started.current) return; // the token only works once
     started.current = true;
     const hash = new URLSearchParams(window.location.hash.slice(1));
-    const code = new URLSearchParams(window.location.search).get('problem');
+    const search = new URLSearchParams(window.location.search);
+    const code = search.get('problem');
+    const attach = search.get('attach') === '1'; // back from logging in with the other platform
     const token = hash.get('t');
     window.history.replaceState(null, '', window.location.pathname);
     const stop = (text: string) => { setProblem(text); setView('problem'); };
@@ -60,7 +64,11 @@ export default function SocialLoginPage() {
       }
       const { pending } = await fetch(`/api/auth/${platform}/pending`).then((r) => r.json());
       if (!pending) return stop(PROBLEMS.expired);
+      if (attach && (await getSupabase().auth.getSession()).data.session) return attachTo();
       setMe(pending);
+      const otherId = platform === 'tiktok' ? 'instagram' : 'tiktok';
+      fetch(`/api/auth/${otherId}/status`).then((x) => x.json())
+        .then((st) => { if (visible({ id: otherId, ...st })) setOther(otherId); }).catch(() => undefined);
       setCreator(pending.creator && pending.canBeCreator && !pending.taken);
       const ref = savedRef();
       setReferral(ref); setCodeSaved(Boolean(ref));
@@ -90,6 +98,16 @@ export default function SocialLoginPage() {
     const { error: bad } = await getSupabase().auth.verifyOtp({ token_hash: r.token, type: 'magiclink' });
     if (bad) { setProblem(`Your account is ready. Log in with ${name} to open it.`); setView('problem'); return; }
     router.replace(r.next ? safe(r.next) : creator && !r.creatorTaken ? '/fan?view=myspots' : '/fan');
+  }
+
+  /** Signed in (just now, with the other platform): link this one to that account and go in. */
+  async function attachTo() {
+    try {
+      const r = await api(`/api/auth/${platform}/finish`, { method: 'POST' });
+      router.replace(`${safe(r.next)}${safe(r.next).includes('?') ? '&' : '?'}linked=${platform}`);
+    } catch (err) {
+      setProblem((err as Error).message); setView('problem');
+    }
   }
 
   /** Already on POVGo: sign in once, then link this platform to that account. */
@@ -152,6 +170,11 @@ export default function SocialLoginPage() {
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button className={primaryBtn} disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           <button type="button" onClick={() => { setView('existing'); setError(''); }} className="mx-auto block text-sm font-bold text-glacier hover:underline">I already have a POVGo account</button>
+          {other && (
+            <a href={`/api/auth/${other}/start?next=${encodeURIComponent(`/login/${platform}?attach=1`)}`} className="mx-auto block text-center text-sm font-bold text-glacier hover:underline">
+              I joined POVGo with {LABELS[other]}
+            </a>
+          )}
         </form>
       )}
 
@@ -168,6 +191,11 @@ export default function SocialLoginPage() {
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button className={primaryBtn} disabled={busy}>{busy ? 'Linking…' : `Sign in and link ${name}`}</button>
           <button type="button" onClick={() => { setView('new'); setError(''); }} className="mx-auto block text-sm font-bold text-glacier hover:underline">I’m new to POVGo</button>
+          {other && (
+            <a href={`/api/auth/${other}/start?next=${encodeURIComponent(`/login/${platform}?attach=1`)}`} className="mx-auto block text-center text-sm font-bold text-glacier hover:underline">
+              I joined POVGo with {LABELS[other]}
+            </a>
+          )}
         </form>
       )}
 

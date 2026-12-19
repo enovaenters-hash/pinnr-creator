@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import PromoPopup from "@/components/PromoPopup";
+import ClaimHandlePrompt from "@/components/ClaimHandlePrompt";
 import Achievements from "@/components/Achievements";
 import AchievementTour from "@/components/AchievementTour";
 import DashHelper from "@/components/DashHelper";
@@ -26,7 +27,7 @@ export const viewport: Viewport = { colorScheme: "only light" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`h-full ${fredoka.variable} ${nunito.variable} ${sora.variable}`}>
-      <body className="min-h-full flex flex-col">{children}<PromoPopup /><Achievements /><AchievementTour /><DashHelper /><RewardsWatcher /><RefCapture /></body>
+      <body className="min-h-full flex flex-col">{children}<PromoPopup /><Achievements /><AchievementTour /><DashHelper /><RewardsWatcher /><RefCapture /><ClaimHandlePrompt /></body>
     </html>
   );
 }
