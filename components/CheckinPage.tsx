@@ -10,6 +10,7 @@ import BottomNav from '@/components/BottomNav';
 import { pinSvg, SUN } from '@/lib/brand';
 import { actionPhrase, claimDeadlineText, claimMissed, followNote, goalOf, needsFollow, type BoardRow } from '@/lib/rewards';
 import RewardsMap from '@/components/RewardsMap';
+import CheckinEvents from '@/components/CheckinEvents';
 import { claimReward } from '@/components/RewardsWatcher';
 
 const HERE_M = 150; // how close counts as "you're here"
@@ -58,6 +59,15 @@ function toPlaces(vs: V[], me: [number, number]): Place[] {
  */
 export default function CheckinPage() {
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
+  // Two parts: Check in (the spot you're at) and Events (what creators are hosting). /checkin?tab=events opens Events.
+  const [tab, setTab] = useState<'checkin' | 'events'>('checkin');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'events') setTab('events'); }, []);
+  const pickTab = (t: 'checkin' | 'events') => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === 'events') url.searchParams.set('tab', 'events'); else url.searchParams.delete('tab');
+    window.history.replaceState(null, '', url);
+  };
   const [me, setMe] = useState<[number, number] | null>(null);
   const [acc, setAcc] = useState(0);
   const [locErr, setLocErr] = useState<string | null>(null);
@@ -270,8 +280,18 @@ export default function CheckinPage() {
         <div className="mx-auto max-w-lg px-4 pt-5 pb-28 space-y-4">
           <header>
             <h1 className="font-display text-2xl sm:text-3xl font-semibold">Check in</h1>
-            <p className="text-sm text-gray-500">At a spot? Tell the creator who brought you here.</p>
+            <p className="text-sm text-gray-500">{tab === 'events' ? 'Events from creators. See the details and say if you’re going.' : 'At a spot? Tell the creator who brought you here.'}</p>
           </header>
+
+          <div className="flex gap-1.5 p-1 rounded-full bg-frost w-fit max-w-full" role="group" aria-label="Check in sections">
+            {([['checkin', 'Check in'], ['events', 'Events']] as const).map(([k, label]) => (
+              <button key={k} type="button" onClick={() => pickTab(k)} aria-pressed={tab === k}
+                className={`px-4 py-1.5 text-sm font-extrabold rounded-full whitespace-nowrap ${tab === k ? 'bg-white shadow-sm text-ink' : 'text-gray-600'}`}>{label}</button>
+            ))}
+          </div>
+
+          {tab === 'events' && <CheckinEvents />}
+          {tab === 'checkin' && (<>
 
           {signedIn === false && (
             <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm"><Link href="/login?next=/checkin" className="text-glacier">Sign in</Link> to check in and credit creators.</p>
@@ -385,6 +405,7 @@ export default function CheckinPage() {
               <button type="button" onClick={findMe} className="w-full text-center text-sm font-extrabold text-glacier">{finding ? 'Updating…' : 'Update my location'}</button>
             </>
           )}
+          </>)}
         </div>
       </main>
       <BottomNav active="checkin" />

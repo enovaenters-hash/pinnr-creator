@@ -1,0 +1,187 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { getSupabase } from '@/lib/supabase';
+import { EventForm, EventPeople } from '@/components/EventParts';
+import {
+  BLANK_EVENT, RSVP_CHOICES, dateLabel, draftToRow, invitedText, isPast, mapsUrl, rowToDraft, timeLabel,
+  type EventDraft, type EventRow, type RsvpStatus,
+} from '@/lib/events';
+
+/**
+ * Check in → Events. Creators can create events (date, time, location, details, who's invited) and edit or delete their own.
+ * Everyone invited sees the host and all the details, can say Going / Maybe / Can't go (and change it any time),
+ * and can see who is coming.
+ */
+export default function CheckinEvents() {
+  const [uid, setUid] = useState<string | null>(null);
+  const [isCreator, setIsCreator] = useState(false);
+  const [events, setEvents] = useState<EventRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [showPast, setShowPast] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const load = useCallback(async () => {
+    const sb = getSupabase();
+    const { data: s } = await sb.auth.getSession();
+    const id = s.session?.user.id ?? null;
+    setUid(id);
+    if (!id) { setEvents([]); return; }
+    const [board, me] = await Promise.all([
+      sb.rpc('event_board'),
+      sb.from('creators').select('id').eq('id', id).maybeSingle(),
+    ]);
+    setIsCreator(Boolean(me.data));
+    if (board.error) { setFailed(true); setEvents([]); return; }
+    setFailed(false);
+    setEvents(((board.data ?? []) as EventRow[]).map((e) => ({ ...e, going: Number(e.going), maybe: Number(e.maybe) })));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function create(d: EventDraft): Promise<string | null> {
+    if (!uid) return 'Sign in first.';
+    const { error } = await getSupabase().from('events').insert({ creator_id: uid, ...draftToRow(d) });
+    if (error) return 'Couldn’t save the event. Try again.';
+    setCreating(false); setMsg({ text: 'Event created.', ok: true });
+    await load();
+    return null;
+  }
+  async function update(id: string, d: EventDraft): Promise<string | null> {
+    const { error } = await getSupabase().from('events').update(draftToRow(d)).eq('id', id);
+    if (error) return 'Couldn’t save your changes. Try again.';
+    setEditing(null); setMsg({ text: 'Event updated.', ok: true });
+    await load();
+    return null;
+  }
+  async function remove(id: string) {
+    const { error } = await getSupabase().from('events').delete().eq('id', id);
+    if (error) { setMsg({ text: 'Couldn’t delete that event. Try again.', ok: false }); return; }
+    setMsg({ text: 'Event deleted.', ok: true });
+    await load();
+  }
+
+  if (events === null) return <p className="text-sm font-bold text-gray-500">Loading events…</p>;
+  if (!uid) {
+    return <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm"><Link href="/login?next=/checkin%3Ftab%3Devents" className="text-glacier">Sign in</Link> to see events and say you’re going.</p>;
+  }
+
+  const upcoming = events.filter((e) => !isPast(e));
+  const past = events.filter(isPast).reverse();
+
+  return (
+    <div className="space-y-4">
+      {isCreator && !creating && (
+        <button type="button" onClick={() => { setCreating(true); setMsg(null); setEditing(null); }}
+          className="btn-sun w-full py-2.5 text-sm">+ Create an event</button>
+      )}
+      {creating && <EventForm initial={BLANK_EVENT} submitLabel="Create event" allowPast={false} onSave={create} onCancel={() => setCreating(false)} />}
+      {msg && <p role="status" className={`rounded-xl px-3 py-2 text-[13px] font-extrabold ${msg.ok ? 'bg-sun/40 text-ink' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>}
+      {failed && <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm">Events aren’t switched on yet. Check back soon.</p>}
+
+      {!failed && upcoming.length === 0 && (
+        <p className="rounded-2xl border-2 border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-600">
+          No upcoming events yet.{isCreator ? ' Tap “Create an event” to add the first one.' : ' When a creator posts one for you, it shows up here.'}
+        </p>
+      )}
+      {upcoming.map((e) => editing === e.id ? (
+        <EventForm key={e.id} initial={rowToDraft(e)} submitLabel="Save changes" allowPast onSave={(d) => update(e.id, d)} onCancel={() => setEditing(null)} />
+      ) : (
+        <EventCard key={e.id} e={e} mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
+      ))}
+
+      {past.length > 0 && (
+        <section>
+          <button type="button" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast} className="text-sm font-extrabold text-glacier">
+            {showPast ? 'Hide' : 'Show'} past events ({past.length})
+          </button>
+          {showPast && (
+            <div className="mt-3 space-y-4">
+              {past.map((e) => editing === e.id ? (
+                <EventForm key={e.id} initial={rowToDraft(e)} submitLabel="Save changes" allowPast onSave={(d) => update(e.id, d)} onCancel={() => setEditing(null)} />
+              ) : (
+                <EventCard key={e.id} e={e} past mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function EventCard({ e, mine, past, onEdit, onDelete, onChanged }: {
+  e: EventRow; mine: boolean; past?: boolean; onEdit: () => void; onDelete: () => void | Promise<void>; onChanged: () => void | Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [people, setPeople] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [err, setErr] = useState(false);
+
+  async function rsvp(next: RsvpStatus | null) {
+    setBusy(true); setErr(false);
+    const { error } = await getSupabase().rpc('set_event_rsvp', { p_event: e.id, p_status: next });
+    setBusy(false);
+    if (error) { setErr(true); return; }
+    setTick((t) => t + 1);
+    await onChanged();
+  }
+
+  return (
+    <article className={`rounded-2xl bg-white p-4 shadow-sm ${past ? 'opacity-80' : ''}`}>
+      <div className="flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 text-lg font-black leading-tight">{e.title}</h3>
+        <span className="shrink-0 rounded-full bg-frost px-2.5 py-1 text-[11px] font-extrabold text-glacier">{invitedText(e)}</span>
+      </div>
+      <Link href={`/c/${encodeURIComponent(e.handle)}`} className="mt-2 inline-flex items-center gap-2">
+        {e.avatar_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={e.avatar_url} alt="" width={26} height={26} referrerPolicy="no-referrer" className="h-[26px] w-[26px] rounded-full object-cover" />}
+        <span className="text-[13px] font-bold text-ink/70">Hosted by <span className="font-black text-ink">{e.host_name}</span> <span className="text-glacier">@{e.handle}</span></span>
+      </Link>
+      <dl className="mt-3 grid gap-1 text-[14px]">
+        <div className="flex gap-2"><dt aria-label="Date and time">🗓️</dt><dd className="font-extrabold">{dateLabel(e.event_date)} · {timeLabel(e.event_time)}</dd></div>
+        <div className="flex gap-2"><dt aria-label="Location">📍</dt><dd className="min-w-0 flex-1"><span className="font-extrabold">{e.location}</span>{' '}
+          <a href={mapsUrl(e.location)} target="_blank" rel="noopener" className="whitespace-nowrap text-[12.5px] font-extrabold text-glacier underline">Directions</a></dd></div>
+      </dl>
+      <p className="mt-2 whitespace-pre-line text-[14px] leading-snug text-ink/85">{e.details}</p>
+
+      <div className="mt-3 rounded-xl bg-cloud p-3">
+        <div className="flex items-center gap-2">
+          <p className="text-[12.5px] font-extrabold text-ink/80">{e.going} going · {e.maybe} maybe</p>
+          <button type="button" onClick={() => setPeople((v) => !v)} aria-expanded={people} className="ml-auto text-[12.5px] font-extrabold text-glacier underline">
+            {people ? 'Hide who’s coming' : 'See who’s coming'}
+          </button>
+        </div>
+        {people && <div className="mt-2"><EventPeople eventId={e.id} refreshKey={tick} /></div>}
+        <div className="mt-2 flex gap-1.5" role="group" aria-label="Are you going?">
+          {RSVP_CHOICES.map((c) => (
+            <button key={c.key} type="button" disabled={busy} onClick={() => rsvp(e.my_status === c.key ? null : c.key)} aria-pressed={e.my_status === c.key}
+              className={`flex-1 rounded-full px-2 py-1.5 text-[13px] font-extrabold disabled:opacity-60 ${e.my_status === c.key ? 'bg-ink text-white' : 'bg-white text-ink ring-1 ring-ink/15'}`}>
+              {e.my_status === c.key ? '✓ ' : ''}{c.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[11.5px] font-semibold text-ink/55">{e.my_status ? 'Tap another to change your answer, or tap yours again to clear it.' : 'Tell the host if you’re coming.'}</p>
+        {err && <p role="alert" className="mt-1 text-[12.5px] font-bold text-red-600">Couldn’t save that. Try again.</p>}
+      </div>
+
+      {mine && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-black tracking-wide text-ink/50">YOUR EVENT</span>
+          <button type="button" onClick={onEdit} className="rounded-full border-2 border-gray-200 px-3.5 py-1 text-[13px] font-extrabold text-ink">Edit</button>
+          {asking ? (
+            <>
+              <span className="text-[13px] font-extrabold text-red-700">Delete this event?</span>
+              <button type="button" onClick={() => { void onDelete(); }} className="rounded-full bg-red-600 px-3.5 py-1 text-[13px] font-extrabold text-white">Yes, delete</button>
+              <button type="button" onClick={() => setAsking(false)} className="rounded-full border-2 border-gray-200 px-3.5 py-1 text-[13px] font-extrabold text-ink">No</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setAsking(true)} className="rounded-full border-2 border-red-200 px-3.5 py-1 text-[13px] font-extrabold text-red-700">Delete</button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
