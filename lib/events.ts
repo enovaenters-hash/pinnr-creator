@@ -63,8 +63,8 @@ export const rowToDraft = (e: { title: string; event_date: string; event_time: s
 });
 export const mapsUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
-/** Link that opens Check in → Events on this event (people need to be signed in and invited to see it). */
-export const eventLink = (id: string) => shareUrl(`/checkin?tab=events&event=${encodeURIComponent(id)}`);
-/** The words that go with the link when sharing. */
-export const eventShareText = (e: { title: string; event_date: string; event_time: string; location: string; handle: string }) =>
-  `${e.title}\n${dateLabel(e.event_date)} at ${timeLabel(e.event_time)}\n${e.location}\nHosted by @${e.handle} on POVGo`;
+/** Link to the event's own page (people need to be signed in and invited to see it). */
+export const eventLink = (id: string) => shareUrl(`/events/${encodeURIComponent(id)}`);
+/** The words before the link when sharing: the event name and date, then the link follows. */
+export const eventShareText = (e: { title: string; event_date: string }) =>
+  `${e.title} on ${dateLabel(e.event_date)}. See the details and RSVP:`;
