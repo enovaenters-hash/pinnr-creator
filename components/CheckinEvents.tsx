@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabase } from '@/lib/supabase';
 import { EventForm, EventPeople } from '@/components/EventParts';
 import {
-  BLANK_EVENT, RSVP_CHOICES, dateLabel, draftToRow, invitedText, isPast, mapsUrl, rowToDraft, timeLabel,
+  BLANK_EVENT, RSVP_CHOICES, dateLabel, draftToRow, eventLink, eventShareText, invitedText, isPast, mapsUrl, rowToDraft, timeLabel,
   type EventDraft, type EventRow, type RsvpStatus,
 } from '@/lib/events';
 
@@ -23,6 +23,11 @@ export default function CheckinEvents() {
   const [editing, setEditing] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  // A shared link (/checkin?tab=events&event=<id>) lands on that event.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const focused = useRef(false);
+  useEffect(() => { setFocusId(new URLSearchParams(window.location.search).get('event')); }, []);
 
   const load = useCallback(async () => {
     const sb = getSupabase();
@@ -63,9 +68,26 @@ export default function CheckinEvents() {
     await load();
   }
 
+  // Opened from a shared link: show past events if that's where it is, scroll to it and highlight it once.
+  const target = focusId && events ? events.find((e) => e.id === focusId) : undefined;
+  useEffect(() => {
+    if (!target || focused.current) return;
+    if (isPast(target)) setShowPast(true);
+    const t = setTimeout(() => {
+      const el = document.getElementById(`event-${target.id}`);
+      if (!el) return;
+      focused.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setLit(target.id);
+      setTimeout(() => setLit(null), 3500);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [target, showPast]);
+
   if (events === null) return <p className="text-sm font-bold text-gray-500">Loading events…</p>;
   if (!uid) {
-    return <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm"><Link href="/login?next=/checkin%3Ftab%3Devents" className="text-glacier">Sign in</Link> to see events and say you’re going.</p>;
+    const next = encodeURIComponent(`/checkin?tab=events${focusId ? `&event=${encodeURIComponent(focusId)}` : ''}`);
+    return <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm"><Link href={`/login?next=${next}`} className="text-glacier">Sign in</Link> to see events and say you’re going.</p>;
   }
 
   const upcoming = events.filter((e) => !isPast(e));
@@ -79,6 +101,9 @@ export default function CheckinEvents() {
       )}
       {creating && <EventForm initial={BLANK_EVENT} submitLabel="Create event" allowPast={false} onSave={create} onCancel={() => setCreating(false)} />}
       {msg && <p role="status" className={`rounded-xl px-3 py-2 text-[13px] font-extrabold ${msg.ok ? 'bg-sun/40 text-ink' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>}
+      {focusId && !failed && !target && (
+        <p role="status" className="rounded-xl bg-white px-3 py-2 text-[13px] font-extrabold text-ink/80 shadow-sm">That event isn’t available to you. It may have been removed, or it’s for a different group.</p>
+      )}
       {failed && <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm">Events aren’t switched on yet. Check back soon.</p>}
 
       {!failed && upcoming.length === 0 && (
@@ -89,7 +114,7 @@ export default function CheckinEvents() {
       {upcoming.map((e) => editing === e.id ? (
         <EventForm key={e.id} initial={rowToDraft(e)} submitLabel="Save changes" allowPast onSave={(d) => update(e.id, d)} onCancel={() => setEditing(null)} />
       ) : (
-        <EventCard key={e.id} e={e} mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
+        <EventCard key={e.id} lit={lit === e.id} e={e} mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
       ))}
 
       {past.length > 0 && (
@@ -102,7 +127,7 @@ export default function CheckinEvents() {
               {past.map((e) => editing === e.id ? (
                 <EventForm key={e.id} initial={rowToDraft(e)} submitLabel="Save changes" allowPast onSave={(d) => update(e.id, d)} onCancel={() => setEditing(null)} />
               ) : (
-                <EventCard key={e.id} e={e} past mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
+                <EventCard key={e.id} lit={lit === e.id} e={e} past mine={e.creator_id === uid} onEdit={() => { setEditing(e.id); setCreating(false); setMsg(null); }} onDelete={() => remove(e.id)} onChanged={load} />
               ))}
             </div>
           )}
@@ -112,14 +137,25 @@ export default function CheckinEvents() {
   );
 }
 
-function EventCard({ e, mine, past, onEdit, onDelete, onChanged }: {
-  e: EventRow; mine: boolean; past?: boolean; onEdit: () => void; onDelete: () => void | Promise<void>; onChanged: () => void | Promise<void>;
+function EventCard({ e, mine, past, lit, onEdit, onDelete, onChanged }: {
+  e: EventRow; mine: boolean; past?: boolean; lit?: boolean; onEdit: () => void; onDelete: () => void | Promise<void>; onChanged: () => void | Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [people, setPeople] = useState(false);
   const [tick, setTick] = useState(0);
   const [err, setErr] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  /** Share sheet on phones; copies the link where there isn't one. */
+  async function share() {
+    const url = eventLink(e.id);
+    try {
+      if (navigator.share) { await navigator.share({ title: e.title, text: eventShareText(e), url }); return; }
+      await navigator.clipboard.writeText(`${eventShareText(e)}\n${url}`);
+      setCopied(true); setTimeout(() => setCopied(false), 2500);
+    } catch { /* closed the share sheet */ }
+  }
 
   async function rsvp(next: RsvpStatus | null) {
     setBusy(true); setErr(false);
@@ -131,7 +167,7 @@ function EventCard({ e, mine, past, onEdit, onDelete, onChanged }: {
   }
 
   return (
-    <article className={`rounded-2xl bg-white p-4 shadow-sm ${past ? 'opacity-80' : ''}`}>
+    <article id={`event-${e.id}`} className={`rounded-2xl bg-white p-4 shadow-sm transition-shadow ${past ? 'opacity-80' : ''} ${lit ? 'ring-4 ring-sun' : ''}`}>
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-lg font-black leading-tight">{e.title}</h3>
         <span className="shrink-0 rounded-full bg-frost px-2.5 py-1 text-[11px] font-extrabold text-glacier">{invitedText(e)}</span>
@@ -165,6 +201,15 @@ function EventCard({ e, mine, past, onEdit, onDelete, onChanged }: {
         </div>
         <p className="mt-1.5 text-[11.5px] font-semibold text-ink/55">{e.my_status ? 'Tap another to change your answer, or tap yours again to clear it.' : 'Tell the host if you’re coming.'}</p>
         {err && <p role="alert" className="mt-1 text-[12.5px] font-bold text-red-600">Couldn’t save that. Try again.</p>}
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <button type="button" onClick={share} className="inline-flex items-center gap-1.5 rounded-full bg-sun px-4 py-1.5 text-[13px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" /><path d="M16 6l-4-4-4 4" /><path d="M12 2v13" /></svg>
+          Share event
+        </button>
+        {copied && <span role="status" className="text-[12.5px] font-extrabold text-green-800">Link copied!</span>}
+        {e.invite_fans && e.invite_creators ? null : <span className="text-[11.5px] font-semibold text-ink/55">{e.invite_creators ? 'Only creators can open this one.' : 'Only fans can open this one.'}</span>}
       </div>
 
       {mine && (
