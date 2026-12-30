@@ -137,12 +137,12 @@ export default function CheckinEvents() {
   );
 }
 
-function EventCard({ e, mine, past, lit, onEdit, onDelete, onChanged }: {
-  e: EventRow; mine: boolean; past?: boolean; lit?: boolean; onEdit: () => void; onDelete: () => void | Promise<void>; onChanged: () => void | Promise<void>;
+export function EventCard({ e, mine, past, lit, showPeople, onEdit, onDelete, onChanged }: {
+  e: EventRow; mine: boolean; past?: boolean; lit?: boolean; showPeople?: boolean; onEdit: () => void; onDelete: () => void | Promise<void>; onChanged: () => void | Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [people, setPeople] = useState(false);
+  const [people, setPeople] = useState(Boolean(showPeople));
   const [tick, setTick] = useState(0);
   const [err, setErr] = useState(false);
   const [copied, setCopied] = useState(false);
