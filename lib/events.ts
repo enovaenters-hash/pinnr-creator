@@ -1,4 +1,5 @@
 // Events: shared types and helpers (supabase/events.sql).
+import { shareUrl } from '@/lib/brand';
 
 export type RsvpStatus = 'going' | 'maybe' | 'no';
 
@@ -61,3 +62,9 @@ export const rowToDraft = (e: { title: string; event_date: string; event_time: s
   title: e.title, date: e.event_date, time: e.event_time.slice(0, 5), location: e.location, details: e.details, fans: e.invite_fans, creators: e.invite_creators,
 });
 export const mapsUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+
+/** Link that opens Check in → Events on this event (people need to be signed in and invited to see it). */
+export const eventLink = (id: string) => shareUrl(`/checkin?tab=events&event=${encodeURIComponent(id)}`);
+/** The words that go with the link when sharing. */
+export const eventShareText = (e: { title: string; event_date: string; event_time: string; location: string; handle: string }) =>
+  `${e.title}\n${dateLabel(e.event_date)} at ${timeLabel(e.event_time)}\n${e.location}\nHosted by @${e.handle} on POVGo`;
