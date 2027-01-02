@@ -105,6 +105,7 @@ export default function DashHelper() {
   const [panel, setPanel] = useState(false);
   const [badge, setBadge] = useState<DOMRect | null>(null);
   const [recHidden, setRecHidden] = useState(false);
+  const [leaving, setLeaving] = useState(false); // asking "remove the missions for good?"
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -328,7 +329,7 @@ export default function DashHelper() {
             <p className="text-[10px] font-extrabold tracking-wide text-sun">{label}</p>
             <p className="text-[15px] font-black leading-tight">{m.title}</p>
           </div>
-          <button type="button" onClick={() => { setExpanded(false); setIntro(false); }} aria-label="Close"
+          <button type="button" onClick={() => { setExpanded(false); setIntro(false); setLeaving(false); }} aria-label="Close"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/10">
             <svg viewBox="0 0 24 24" width={14} height={14} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -348,6 +349,21 @@ export default function DashHelper() {
           )}
           <button type="button" onClick={showMe}
             className="rounded-full bg-sun px-4 py-1.5 text-[13px] font-extrabold text-ink shadow-[0_2px_0_#E0B41C]">Show me</button>
+        </div>
+        {/* Exit: remove the missions (and Dash) for good. Achievements you've earned stay; this only stops the reminders. */}
+        <div className="mt-2.5 border-t border-white/15 pt-2.5">
+          {leaving ? (
+            <div role="alertdialog" aria-label="Remove the missions for good?">
+              <p className="text-[12px] font-semibold leading-snug text-white/85">Remove the missions for good? You keep any achievements you&apos;ve earned, and this can&apos;t be undone.</p>
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setLeaving(false)} className="rounded-full border-2 border-white/30 px-3.5 py-1 text-[13px] font-extrabold text-white">Keep them</button>
+                <button type="button" onClick={() => { setExpanded(false); setIntro(false); setLeaving(false); void retire(); }}
+                  className="rounded-full bg-red-600 px-3.5 py-1 text-[13px] font-extrabold text-white">Yes, remove</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setLeaving(true)} className="text-[12px] font-extrabold text-white/65 underline underline-offset-2">Remove missions for good</button>
+          )}
         </div>
       </div>
     </>
