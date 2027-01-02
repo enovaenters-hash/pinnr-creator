@@ -66,6 +66,11 @@ export function EventForm({ initial, submitLabel, allowPast, onSave, onCancel }:
           ))}
         </div>
       </fieldset>
+      <div>
+        <label className={label} htmlFor="ev-limit">Attendance limit (optional)</label>
+        <input id="ev-limit" type="number" inputMode="numeric" min={1} max={100000} step={1} className={inputClass} value={d.limit} onChange={(e) => set('limit', e.target.value)} placeholder="Leave blank for no limit" />
+        <p className="mt-1 text-[11.5px] font-semibold text-ink/55">When this many people say Going, the event shows as full. People who aren’t going then only see the name and date.</p>
+      </div>
       {err && <p role="alert" className="text-sm font-bold text-red-600">{err}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="btn-sun flex-1 py-2.5 text-sm disabled:opacity-60">{busy ? 'Saving…' : submitLabel}</button>

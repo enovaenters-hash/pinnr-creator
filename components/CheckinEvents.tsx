@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { getSupabase } from '@/lib/supabase';
 import { EventForm, EventPeople } from '@/components/EventParts';
 import {
-  BLANK_EVENT, RSVP_CHOICES, dateLabel, draftToRow, eventLink, eventShareText, invitedText, isPast, mapsUrl, rowToDraft, timeLabel,
+  BLANK_EVENT, RSVP_CHOICES, bySoonest, dateLabel, draftToRow, eventLink, eventShareText, invitedText, isPast, mapsUrl, rowToDraft, spotsText, timeLabel,
   type EventDraft, type EventRow, type RsvpStatus,
 } from '@/lib/events';
 
@@ -55,7 +55,7 @@ export default function CheckinEvents() {
     return null;
   }
   async function update(id: string, d: EventDraft): Promise<string | null> {
-    const { error } = await getSupabase().from('events').update(draftToRow(d)).eq('id', id);
+    const { error } = await getSupabase().from('events').update(draftToRow(d, Boolean(events?.find((x) => x.id === id)?.capacity))).eq('id', id);
     if (error) return 'Couldn’t save your changes. Try again.';
     setEditing(null); setMsg({ text: 'Event updated.', ok: true });
     await load();
@@ -90,8 +90,9 @@ export default function CheckinEvents() {
     return <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm"><Link href={`/login?next=${next}`} className="text-glacier">Sign in</Link> to see events and say you’re going.</p>;
   }
 
-  const upcoming = events.filter((e) => !isPast(e));
-  const past = events.filter(isPast).reverse();
+  // Soonest first; past events (behind the toggle) newest first.
+  const upcoming = bySoonest(events.filter((e) => !isPast(e)));
+  const past = bySoonest(events.filter(isPast)).reverse();
 
   return (
     <div className="space-y-4">
@@ -144,7 +145,7 @@ export function EventCard({ e, mine, past, lit, showPeople, onEdit, onDelete, on
   const [asking, setAsking] = useState(false);
   const [people, setPeople] = useState(Boolean(showPeople));
   const [tick, setTick] = useState(0);
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   /** Share sheet on phones; copies the link where there isn't one. */
@@ -158,10 +159,11 @@ export function EventCard({ e, mine, past, lit, showPeople, onEdit, onDelete, on
   }
 
   async function rsvp(next: RsvpStatus | null) {
-    setBusy(true); setErr(false);
-    const { error } = await getSupabase().rpc('set_event_rsvp', { p_event: e.id, p_status: next });
+    setBusy(true); setErr(null);
+    const { data, error } = await getSupabase().rpc('set_event_rsvp', { p_event: e.id, p_status: next });
     setBusy(false);
-    if (error) { setErr(true); return; }
+    if (error) { setErr('Couldn’t save that. Try again.'); return; }
+    if (data === 'full') setErr('Sorry, this event just filled up.');
     setTick((t) => t + 1);
     await onChanged();
   }
@@ -170,37 +172,52 @@ export function EventCard({ e, mine, past, lit, showPeople, onEdit, onDelete, on
     <article id={`event-${e.id}`} className={`rounded-2xl bg-white p-4 shadow-sm transition-shadow ${past ? 'opacity-80' : ''} ${lit ? 'ring-4 ring-sun' : ''}`}>
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-lg font-black leading-tight">{e.title}</h3>
-        <span className="shrink-0 rounded-full bg-frost px-2.5 py-1 text-[11px] font-extrabold text-glacier">{invitedText(e)}</span>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {e.is_full && <span className="rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-white">FULL</span>}
+          <span className="rounded-full bg-frost px-2.5 py-1 text-[11px] font-extrabold text-glacier">{invitedText(e)}</span>
+        </div>
       </div>
       <Link href={`/c/${encodeURIComponent(e.handle)}`} className="mt-2 inline-flex items-center gap-2">
         {e.avatar_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={e.avatar_url} alt="" width={26} height={26} referrerPolicy="no-referrer" className="h-[26px] w-[26px] rounded-full object-cover" />}
         <span className="text-[13px] font-bold text-ink/70">Hosted by <span className="font-black text-ink">{e.host_name}</span> <span className="text-glacier">@{e.handle}</span></span>
       </Link>
-      <dl className="mt-3 grid gap-1 text-[14px]">
-        <div className="flex gap-2"><dt aria-label="Date and time">🗓️</dt><dd className="font-extrabold">{dateLabel(e.event_date)} · {timeLabel(e.event_time)}</dd></div>
-        <div className="flex gap-2"><dt aria-label="Location">📍</dt><dd className="min-w-0 flex-1"><span className="font-extrabold">{e.location}</span>{' '}
-          <a href={mapsUrl(e.location)} target="_blank" rel="noopener" className="whitespace-nowrap text-[12.5px] font-extrabold text-glacier underline">Directions</a></dd></div>
-      </dl>
-      <p className="mt-2 whitespace-pre-line text-[14px] leading-snug text-ink/85">{e.details}</p>
+      {e.info_hidden ? (
+        <div className="mt-3 grid gap-1 text-[14px]">
+          <p className="flex gap-2"><span aria-hidden="true">🗓️</span><span className="font-extrabold">{dateLabel(e.event_date)}</span></p>
+          <p role="status" className="rounded-xl bg-red-50 px-3 py-2 text-[13px] font-extrabold text-red-700">This event is full. The time and location are only shown to people who are going.</p>
+        </div>
+      ) : (
+        <>
+          <dl className="mt-3 grid gap-1 text-[14px]">
+            <div className="flex gap-2"><dt aria-label="Date and time">🗓️</dt><dd className="font-extrabold">{dateLabel(e.event_date)} · {timeLabel(e.event_time ?? '')}</dd></div>
+            <div className="flex gap-2"><dt aria-label="Location">📍</dt><dd className="min-w-0 flex-1"><span className="font-extrabold">{e.location}</span>{' '}
+              {e.location && <a href={mapsUrl(e.location)} target="_blank" rel="noopener" className="whitespace-nowrap text-[12.5px] font-extrabold text-glacier underline">Directions</a>}</dd></div>
+          </dl>
+          <p className="mt-2 whitespace-pre-line text-[14px] leading-snug text-ink/85">{e.details}</p>
+        </>
+      )}
 
       <div className="mt-3 rounded-xl bg-cloud p-3">
         <div className="flex items-center gap-2">
-          <p className="text-[12.5px] font-extrabold text-ink/80">{e.going} going · {e.maybe} maybe</p>
+          <p className="text-[12.5px] font-extrabold text-ink/80">{e.capacity ? `${e.going} of ${e.capacity} going` : `${e.going} going`} · {e.maybe} maybe{spotsText(e) && !e.is_full ? ` · ${spotsText(e)}` : ''}</p>
           <button type="button" onClick={() => setPeople((v) => !v)} aria-expanded={people} className="ml-auto text-[12.5px] font-extrabold text-glacier underline">
             {people ? 'Hide who’s coming' : 'See who’s coming'}
           </button>
         </div>
         {people && <div className="mt-2"><EventPeople eventId={e.id} refreshKey={tick} /></div>}
         <div className="mt-2 flex gap-1.5" role="group" aria-label="Are you going?">
-          {RSVP_CHOICES.map((c) => (
-            <button key={c.key} type="button" disabled={busy} onClick={() => rsvp(e.my_status === c.key ? null : c.key)} aria-pressed={e.my_status === c.key}
+          {RSVP_CHOICES.map((c) => {
+            const closed = c.key === 'going' && Boolean(e.is_full) && e.my_status !== 'going';
+            return (
+            <button key={c.key} type="button" disabled={busy || closed} onClick={() => rsvp(e.my_status === c.key ? null : c.key)} aria-pressed={e.my_status === c.key}
               className={`flex-1 rounded-full px-2 py-1.5 text-[13px] font-extrabold disabled:opacity-60 ${e.my_status === c.key ? 'bg-ink text-white' : 'bg-white text-ink ring-1 ring-ink/15'}`}>
-              {e.my_status === c.key ? '✓ ' : ''}{c.label}
+              {e.my_status === c.key ? '✓ ' : ''}{closed ? 'Full' : c.label}
             </button>
-          ))}
+            );
+          })}
         </div>
         <p className="mt-1.5 text-[11.5px] font-semibold text-ink/55">{e.my_status ? 'Tap another to change your answer, or tap yours again to clear it.' : 'Tell the host if you’re coming.'}</p>
-        {err && <p role="alert" className="mt-1 text-[12.5px] font-bold text-red-600">Couldn’t save that. Try again.</p>}
+        {err && <p role="alert" className="mt-1 text-[12.5px] font-bold text-red-600">{err}</p>}
       </div>
 
       <div className="mt-3 flex items-center gap-2">

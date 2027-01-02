@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { EventForm, EventPeople } from '@/components/EventParts';
-import { dateLabel, draftToRow, invitedText, isPast, rowToDraft, timeLabel, type EventDraft } from '@/lib/events';
+import { bySoonest, dateLabel, draftToRow, invitedText, isPast, rowToDraft, timeLabel, type EventDraft } from '@/lib/events';
 
 type Row = {
-  id: string; creator_id: string; title: string; event_date: string; event_time: string; location: string; details: string;
+  id: string; creator_id: string; title: string; event_date: string; event_time: string; location: string; details: string; capacity?: number | null;
   invite_fans: boolean; invite_creators: boolean; created_at: string;
   creators: { tiktok_username: string; display_name: string | null } | null;
 };
@@ -39,7 +39,7 @@ export default function AdminEvents() {
   useEffect(() => { load(); }, [load]);
 
   async function save(id: string, d: EventDraft): Promise<string | null> {
-    const { error } = await getSupabase().from('events').update(draftToRow(d)).eq('id', id);
+    const { error } = await getSupabase().from('events').update(draftToRow(d, Boolean(rows?.find((x) => x.id === id)?.capacity))).eq('id', id);
     if (error) return 'Couldn’t save. Try again.';
     setEditing(null); setMsg({ text: 'Event updated.', ok: true });
     await load();
@@ -56,8 +56,9 @@ export default function AdminEvents() {
   if (rows === null) return <p className="text-sm font-bold text-gray-500">Loading events…</p>;
   if (failed) return <p className="rounded-2xl bg-white p-4 text-sm font-bold shadow-sm">Events aren’t set up yet. Run <code>supabase/events.sql</code> in the Supabase SQL editor.</p>;
 
-  const upcoming = rows.filter((r) => !isPast(r));
-  const past = rows.filter(isPast).reverse();
+  // Soonest first; past events newest first.
+  const upcoming = bySoonest(rows.filter((r) => !isPast(r)));
+  const past = bySoonest(rows.filter(isPast)).reverse();
 
   const card = (r: Row) => {
     const n = counts[r.id] ?? { going: 0, maybe: 0, no: 0 };
@@ -73,7 +74,7 @@ export default function AdminEvents() {
         <p className="text-sm font-bold text-ink/80">📍 {r.location}</p>
         <p className="mt-1 whitespace-pre-line text-sm text-ink/80">{r.details}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-extrabold text-ink/70">
-          <span>{n.going} going · {n.maybe} maybe · {n.no} can’t go</span>
+          <span>{r.capacity ? `${n.going} of ${r.capacity} going${n.going >= r.capacity ? ' (FULL)' : ''}` : `${n.going} going`} · {n.maybe} maybe · {n.no} can’t go</span>
           <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id} className="text-glacier underline">{open === r.id ? 'Hide who' : 'See who'}</button>
         </div>
         {open === r.id && <div className="mt-2"><EventPeople eventId={r.id} refreshKey={0} /></div>}
