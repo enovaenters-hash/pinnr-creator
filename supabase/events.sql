@@ -1,5 +1,5 @@
 -- Events: creators post events, fans and/or creators see them and say if they're going.
--- Run once in Supabase → SQL editor (safe to run again). Needs schema.sql and hide-creators.sql first.
+-- Run in Supabase → SQL editor (safe to run again; running it again also adds the attendance limit). Needs schema.sql and hide-creators.sql first.
 
 -- ─── Events ──────────────────────────────────────────────────────────────────
 -- The date and time are kept exactly as the creator typed them (the event's own local time), so everyone sees the same clock time.
@@ -20,6 +20,10 @@ create table if not exists public.events (
   constraint events_details  check (char_length(btrim(details)) between 1 and 2000),
   constraint events_invited  check (invite_fans or invite_creators)
 );
+-- Optional attendance limit (blank = no limit). Once that many people are "going" the event is full.
+alter table public.events add column if not exists capacity integer;
+alter table public.events drop constraint if exists events_capacity;
+alter table public.events add constraint events_capacity check (capacity is null or capacity between 1 and 100000);
 create index if not exists events_date_idx on public.events (event_date, event_time);
 create index if not exists events_creator_idx on public.events (creator_id);
 alter table public.events enable row level security;
@@ -44,8 +48,10 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 grant execute on function public.event_visible(public.events) to authenticated;
 
+-- Only the host and admins read the table itself. Everyone else goes through event_board(), which hides the
+-- location, time and details of a full event from people who aren't going.
 drop policy if exists "events read" on public.events;
-create policy "events read" on public.events for select using (public.event_visible(events));
+create policy "events read" on public.events for select using (creator_id = auth.uid() or public.is_admin());
 
 -- Only creators make events, and only as themselves.
 drop policy if exists "events creator insert" on public.events;
@@ -86,16 +92,21 @@ create policy "rsvp admin delete" on public.event_attendees for delete using (pu
 -- Say you're going / maybe / can't go. Pass null to take your answer back.
 create or replace function public.set_event_rsvp(p_event uuid, p_status text)
 returns text language plpgsql volatile security definer set search_path = public as $$
-declare uid uuid := auth.uid(); ev public.events;
+declare uid uuid := auth.uid(); ev public.events; taken bigint;
 begin
   if uid is null then return null; end if;
-  select * into ev from events where id = p_event;
+  -- Locked so two people can't take the last spot at the same moment.
+  select * into ev from events where id = p_event for update;
   if ev.id is null or not public.event_visible(ev) then return null; end if;
   if p_status is null then
     delete from event_attendees where event_id = p_event and user_id = uid;
     return null;
   end if;
   if p_status not in ('going','maybe','no') then return null; end if;
+  if p_status = 'going' and ev.capacity is not null then
+    select count(*) into taken from event_attendees where event_id = p_event and status = 'going' and user_id <> uid;
+    if taken >= ev.capacity then return 'full'; end if;
+  end if;
   insert into event_attendees (event_id, user_id, status) values (p_event, uid, p_status)
     on conflict (event_id, user_id) do update set status = excluded.status, updated_at = now();
   return p_status;
@@ -103,20 +114,35 @@ end $$;
 grant execute on function public.set_event_rsvp(uuid, text) to authenticated;
 
 -- Every event the signed-in person can see, with the host, the going / maybe counts and their own answer.
-create or replace function public.event_board()
+-- When an event is full, people who aren't going (and aren't the host or an admin) get no time, location or details.
+drop function if exists public.event_board();
+create function public.event_board()
 returns table (
   id uuid, creator_id uuid, handle text, host_name text, avatar_url text,
   title text, event_date date, event_time time, location text, details text,
-  invite_fans boolean, invite_creators boolean, going bigint, maybe bigint, my_status text, created_at timestamptz
+  invite_fans boolean, invite_creators boolean, going bigint, maybe bigint, my_status text, created_at timestamptz,
+  capacity integer, is_full boolean, info_hidden boolean
 )
 language sql stable security definer set search_path = public as $$
   select e.id, e.creator_id, c.tiktok_username, coalesce(nullif(c.display_name, ''), '@' || c.tiktok_username), c.avatar_url,
-         e.title, e.event_date, e.event_time, e.location, e.details, e.invite_fans, e.invite_creators,
-         (select count(*) from event_attendees a where a.event_id = e.id and a.status = 'going'),
-         (select count(*) from event_attendees a where a.event_id = e.id and a.status = 'maybe'),
-         (select a.status from event_attendees a where a.event_id = e.id and a.user_id = auth.uid()),
-         e.created_at
-    from events e join creators c on c.id = e.creator_id
+         e.title, e.event_date,
+         case when s.info_hidden then null else e.event_time end,
+         case when s.info_hidden then null else e.location end,
+         case when s.info_hidden then null else e.details end,
+         e.invite_fans, e.invite_creators, s.going, s.maybe, s.my_status, e.created_at,
+         e.capacity, s.is_full, s.info_hidden
+    from events e
+    join creators c on c.id = e.creator_id
+   cross join lateral (
+     select g.going, g.maybe, g.my_status,
+            (e.capacity is not null and g.going >= e.capacity) as is_full,
+            (e.capacity is not null and g.going >= e.capacity
+              and e.creator_id <> auth.uid() and not public.is_admin() and g.my_status is distinct from 'going') as info_hidden
+       from (select count(*) filter (where a.status = 'going') as going,
+                    count(*) filter (where a.status = 'maybe') as maybe,
+                    max(a.status) filter (where a.user_id = auth.uid()) as my_status
+               from event_attendees a where a.event_id = e.id) g
+   ) s
    where public.event_visible(e)
    order by e.event_date, e.event_time;
 $$;
